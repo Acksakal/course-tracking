@@ -49,6 +49,8 @@ section h2{font-size:17px;margin:0 0 2px;font-weight:650}
 .mx td.ok{background:var(--ok)}.mx td.part{background:var(--part)}.mx td.miss{background:var(--miss)}.mx td.none{background:var(--none);cursor:default}
 .mx td.sel{outline:2px solid var(--ink);outline-offset:1px}
 .mx td.st{background:transparent;color:var(--ink)}
+.mx td.st.f1{background:#eec3bf}.mx td.st.f2{background:#f6e0de}.mx td.st.f3{background:#f4edd9}.mx td.st.f4{background:#e1eee5}.mx td.st.f5{background:#c4ddcd}
+.fs{display:inline-flex;gap:2px;vertical-align:middle}.fs i{width:12px;height:14px;border-radius:3px;display:inline-block}
 .mx td.st.thin{box-shadow:inset 0 -3px 0 #2b2f2e}
 .mx td.st.t1{background:var(--ok-bg)}.mx td.st.t4{background:#e3eaf3}.mx td.st.t2{background:var(--part-bg)}.mx td.st.t3{background:var(--miss-bg)}
 .mx tr.sep th,.mx tr.sep td{border-top:1px dashed var(--line)}
@@ -191,6 +193,7 @@ body.loading .loader{display:flex}
       <span><i class="sw s-none"></i>отменён</span>
       <span><i class="sw" style="background:repeating-linear-gradient(45deg,#f1f0eb 0 3px,#e4e2db 3px 5px)"></i>ещё не начат</span>
       <span>Стул: число раз за день; черта снизу — тонкий / лентовидный</span>
+      <span>Самочувствие: 1 <span class="fs"><i style="background:#eec3bf"></i><i style="background:#f6e0de"></i><i style="background:#f4edd9"></i><i style="background:#e1eee5"></i><i style="background:#c4ddcd"></i></span> 5 (плохо → отлично)</span>
     </div>
     <div class="mx" id="matrix"></div>
    </div>
@@ -336,6 +339,7 @@ function medDays(m){if(!started(m))return [];var a=m.start<D.courseStart?D.cours
 function medStats(m){var s=0,t=0;medDays(m).forEach(function(day){m.slots.forEach(function(_,i){s++;if(taken(day,m,i))t++;});});return {s:s,t:t,days:medDays(m).length};}
 function cls(t,s){if(!s)return "none";if(t===s)return "ok";if(t===0)return "miss";return "part";}
 var BRISTOL=["","Отдельные твёрдые комки, как орехи","Колбасовидный, но комковатый","Как колбаса, с трещинами на поверхности","Как колбаса или змейка, гладкий и мягкий","Мягкие комочки с чёткими краями","Рыхлые кусочки с неровными краями, кашицеобразный","Водянистый, без твёрдых частиц"];
+var FEEL=["","плохо","ниже среднего","нормально","хорошо","отлично"];
 var LEGACY={"норма":4,"кашицеобразный":6,"жидкий":7};
 function bgrp(b){b=+b;if(!b)return 0;if(b<=2)return 4;if(b<=4)return 1;if(b===5)return 2;return 3;}
 var BCOL={1:"#5b8a72",2:"#cf9a3a",3:"#c46f6f",4:"#7d9cc0"};
@@ -498,6 +502,9 @@ function renderMatrix(days){
   h+='<tr class="sep"><th class="nm">Стул, раз</th>';
   days.forEach(function(d){var s=D.symptoms[d];var n=s&&s.stool!=null&&s.stool!==""?s.stool:"";var t=s&&s.bristol?" t"+bgrp(s.bristol):"";
     h+='<td data-day="'+d+'" class="st'+t+(s&&s.thin?" thin":"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(s?": "+(n!==""?plural(+n,["раз","раза","раз"]):"")+(s.bristol?", тип "+s.bristol:"")+(s.thin?", тонкий/лентовидный":""):""))+'">'+esc(n)+'</td>';});
+  h+='</tr><tr><th class="nm">Самочувствие</th>';
+  days.forEach(function(d){var s=D.symptoms[d];var f=s&&s.feel?+s.feel:0;
+    h+='<td data-day="'+d+'" class="st'+(f?" f"+f:"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(f?": самочувствие "+f+" из 5 — "+FEEL[f]:""))+'">'+(f||"")+'</td>';});
   h+='</tr></tbody></table>';
   $("matrix").innerHTML=h;
   var mx=$("matrix");mx.scrollLeft=mx.scrollWidth;hovDay=null;
@@ -537,7 +544,7 @@ function renderDay(){
     sh+='<div><label class="field">Стул, раз за день<input type="number" min="0" max="20" id="symStool" value="'+esc(s.stool==null?"":s.stool)+'"></label>'+
       '<label class="field">Тип по Бристольской шкале<select id="symType"><option value=""></option>'+[1,2,3,4,5,6,7].map(function(k){return '<option value="'+k+'"'+(+s.bristol===k?" selected":"")+'>'+k+' — '+BRISTOL[k]+'</option>';}).join("")+'</select></label>'+
       '<label class="dose" style="padding:2px 0 10px;cursor:pointer"><input type="checkbox" id="symThin"'+(s.thin?" checked":"")+'><span><span class="nm" style="font-weight:500">Тонкий / лентовидный</span><br><span class="ds">форма отдельно от консистенции: узкий, «карандашный», мелкими тонкими кусочками</span></span></label></div>'+
-      '<label class="field">Самочувствие<select id="symFeel"><option value=""></option>'+["1 — плохо","2","3 — нормально","4","5 — отлично"].map(function(k,i){return '<option value="'+(i+1)+'"'+(String(s.feel)===String(i+1)?" selected":"")+'>'+k+'</option>';}).join("")+'</select></label>'+
+      '<label class="field">Самочувствие<select id="symFeel"><option value=""></option>'+["1 — плохо","2 — ниже среднего","3 — нормально","4 — хорошо","5 — отлично"].map(function(k,i){return '<option value="'+(i+1)+'"'+(String(s.feel)===String(i+1)?" selected":"")+'>'+k+'</option>';}).join("")+'</select></label>'+
       '<label class="field">Заметка<textarea id="symNote" placeholder="Например: тяжесть в животе после обеда">'+esc(s.note||"")+'</textarea></label>';
   }else{
     var parts=[];
