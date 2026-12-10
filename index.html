@@ -192,7 +192,7 @@ body.loading .loader{display:flex}
       <span><i class="sw s-miss"></i>пропущено</span>
       <span><i class="sw s-none"></i>отменён</span>
       <span><i class="sw" style="background:repeating-linear-gradient(45deg,#f1f0eb 0 3px,#e4e2db 3px 5px)"></i>ещё не начат</span>
-      <span>Стул: число раз за день; черта снизу — тонкий / лентовидный</span>
+      <span>Стул: число раз за день; черта снизу — тонкий, мелкими фрагментами</span>
       <span>Самочувствие: 1 <span class="fs"><i style="background:#eec3bf"></i><i style="background:#f6e0de"></i><i style="background:#f4edd9"></i><i style="background:#e1eee5"></i><i style="background:#c4ddcd"></i></span> 5 (плохо → отлично)</span>
     </div>
     <div class="mx" id="matrix"></div>
@@ -228,7 +228,7 @@ body.loading .loader{display:flex}
       <span><i class="sw" style="background:var(--ok)"></i>тип 3–4: норма</span>
       <span><i class="sw" style="background:var(--part)"></i>тип 5: склонность к диарее</span>
       <span><i class="sw" style="background:var(--miss)"></i>тип 6–7: диарея</span>
-      <span><i class="sw" style="background:#2b2f2e;width:4px"></i>тонкий / лентовидный</span>
+      <span><i class="sw" style="background:#2b2f2e;width:4px"></i>тонкий, мелкими фрагментами</span>
     </div>
     <div class="chart" id="symChart"></div>
     <div id="symNotes" style="margin-top:10px"></div>
@@ -501,7 +501,7 @@ function renderMatrix(days){
   });
   h+='<tr class="sep"><th class="nm">Стул, раз</th>';
   days.forEach(function(d){var s=D.symptoms[d];var n=s&&s.stool!=null&&s.stool!==""?s.stool:"";var t=s&&s.bristol?" t"+bgrp(s.bristol):"";
-    h+='<td data-day="'+d+'" class="st'+t+(s&&s.thin?" thin":"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(s?": "+(n!==""?plural(+n,["раз","раза","раз"]):"")+(s.bristol?", тип "+s.bristol:"")+(s.thin?", тонкий/лентовидный":""):""))+'">'+esc(n)+'</td>';});
+    h+='<td data-day="'+d+'" class="st'+t+(s&&s.thin?" thin":"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(s?": "+(n!==""?plural(+n,["раз","раза","раз"]):"")+(s.bristol?", тип "+s.bristol:"")+(s.thin?", тонкий, мелкими фрагментами":""):""))+'">'+esc(n)+'</td>';});
   h+='</tr><tr><th class="nm">Самочувствие</th>';
   days.forEach(function(d){var s=D.symptoms[d];var f=s&&s.feel?+s.feel:0;
     h+='<td data-day="'+d+'" class="st'+(f?" f"+f:"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(f?": самочувствие "+f+" из 5 — "+FEEL[f]:""))+'">'+(f||"")+'</td>';});
@@ -543,12 +543,12 @@ function renderDay(){
   if(EDIT){
     sh+='<div><label class="field">Стул, раз за день<input type="number" min="0" max="20" id="symStool" value="'+esc(s.stool==null?"":s.stool)+'"></label>'+
       '<label class="field">Тип по Бристольской шкале<select id="symType"><option value=""></option>'+[1,2,3,4,5,6,7].map(function(k){return '<option value="'+k+'"'+(+s.bristol===k?" selected":"")+'>'+k+' — '+BRISTOL[k]+'</option>';}).join("")+'</select></label>'+
-      '<label class="dose" style="padding:2px 0 10px;cursor:pointer"><input type="checkbox" id="symThin"'+(s.thin?" checked":"")+'><span><span class="nm" style="font-weight:500">Тонкий / лентовидный</span><br><span class="ds">форма отдельно от консистенции: узкий, «карандашный», мелкими тонкими кусочками</span></span></label></div>'+
+      '<label class="dose" style="padding:2px 0 10px;cursor:pointer"><input type="checkbox" id="symThin"'+(s.thin?" checked":"")+'><span><span class="nm" style="font-weight:500">Тонкий, мелкими фрагментами</span><br><span class="ds">короткие тонкие кусочки 2–3 см</span></span></label></div>'+
       '<label class="field">Самочувствие<select id="symFeel"><option value=""></option>'+["1 — плохо","2 — ниже среднего","3 — нормально","4 — хорошо","5 — отлично"].map(function(k,i){return '<option value="'+(i+1)+'"'+(String(s.feel)===String(i+1)?" selected":"")+'>'+k+'</option>';}).join("")+'</select></label>'+
       '<label class="field">Заметка<textarea id="symNote" placeholder="Например: тяжесть в животе после обеда">'+esc(s.note||"")+'</textarea></label>';
   }else{
     var parts=[];
-    var thin=s.thin?", тонкий / лентовидный":"";
+    var thin=s.thin?", тонкий, мелкими фрагментами (2–3 см)":"";
     if(s.stool!=null&&s.stool!=="")parts.push("Стул: "+plural(+s.stool,["раз","раза","раз"])+(s.bristol?", "+btxt(s.bristol):"")+thin);
     else if(s.bristol||s.thin)parts.push("Стул: "+(s.bristol?btxt(s.bristol):"")+(s.bristol?thin:thin.slice(2)));
     if(s.feel)parts.push("Самочувствие: "+s.feel+" из 5");
@@ -593,7 +593,7 @@ function renderSym(days){
   days.forEach(function(d,i){
     var x=pad+8+i*((W-pad-8)/days.length);var s=D.symptoms[d];
     if(s&&s.stool!==""&&s.stool!=null){var v=+s.stool;var h=(v/max)*(H-10);var c=BCOL[bgrp(s.bristol)]||"#9aa3a0";
-      svg+='<rect x="'+x+'" y="'+(H-h)+'" width="'+bw+'" height="'+Math.max(h,1)+'" rx="4" fill="'+c+'"><title>'+esc(fmt(d)+": "+plural(v,["раз","раза","раз"])+(s.bristol?", тип "+s.bristol:"")+(s.thin?", тонкий/лентовидный":""))+'</title></rect>'+(s.thin?'<rect x="'+(x+bw/2-1.5)+'" y="'+(H-h-9)+'" width="3" height="6" rx="1.5" fill="#2b2f2e"/>':'');}
+      svg+='<rect x="'+x+'" y="'+(H-h)+'" width="'+bw+'" height="'+Math.max(h,1)+'" rx="4" fill="'+c+'"><title>'+esc(fmt(d)+": "+plural(v,["раз","раза","раз"])+(s.bristol?", тип "+s.bristol:"")+(s.thin?", тонкий, мелкими фрагментами":""))+'</title></rect>'+(s.thin?'<rect x="'+(x+bw/2-1.5)+'" y="'+(H-h-9)+'" width="3" height="6" rx="1.5" fill="#2b2f2e"/>':'');}
     svg+='<text x="'+(x+bw/2)+'" y="'+(H+16)+'" font-size="10" text-anchor="middle" fill="#8a908d">'+fmt(d).slice(0,2)+'</text>';
     if(i===0||fmt(d).slice(0,2)==="01")svg+='<text x="'+(x+bw/2)+'" y="'+(H+29)+'" font-size="9" text-anchor="middle" fill="#a3a9a6">'+["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"][pd(d).getUTCMonth()]+'</text>';
   });
