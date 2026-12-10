@@ -104,7 +104,9 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
 footer a{color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#2b2f2e;color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:.92}
-body.locked .wrap{display:none}
+body.locked .wrap,body.loading .wrap{display:none}
+.loader{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
+body.loading .loader{display:flex}
 .lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:20px;z-index:10}
 .lock[hidden]{display:none}
 .lock form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px 24px;width:100%;max-width:360px;box-shadow:0 6px 30px rgba(0,0,0,.05)}
@@ -147,13 +149,13 @@ body.locked .wrap{display:none}
 }
 </style>
 </head>
-<body>
+<body class="loading">
 <div class="wrap">
   <header>
     <h1 id="title">Дневник приёма препаратов</h1>
     <div class="sub" id="period"></div>
     <div class="banner noprint" id="editBanner" hidden>
-      <b>Режим отметок.</b> Изменения сохраняются только в этом браузере. Чтобы врач увидел их по ссылке — нажмите внизу «Сохранить на GitHub» (данные шифруются паролем).
+      <b>Режим отметок.</b> Несохранённые изменения хранятся в этом браузере в зашифрованном виде. Чтобы врач увидел их по ссылке — нажмите внизу «Сохранить на GitHub».
     </div>
   </header>
 
@@ -226,28 +228,12 @@ body.locked .wrap{display:none}
 
   <section class="noprint" id="ghSec" hidden>
     <h2>Сохранение на GitHub</h2>
-    <p class="hint">Кнопка записывает <code>data.json</code> прямо в репозиторий. Сайт для врача обновится в течение ~10 минут.</p>
+    <p class="hint">Кнопка шифрует данные паролем просмотра и записывает <code>data.json</code> прямо в репозиторий. Сайт для врача обновится в течение ~10 минут.</p>
     <div class="tools" style="margin-bottom:10px">
       <button class="primary" id="ghSave">Сохранить на GitHub</button>
       <span class="small" id="ghStatus"></span>
     </div>
-    <details id="ghSettings">
-      <summary class="small" style="cursor:pointer">Настройки подключения</summary>
-      <div class="addf" style="border-top:0;padding-top:6px">
-        <label class="field">Владелец (логин)<input id="ghOwner" size="14" autocomplete="off"></label>
-        <label class="field">Репозиторий<input id="ghRepo" size="16" autocomplete="off"></label>
-        <label class="field">Ветка<input id="ghBranch" size="8" value="main" autocomplete="off"></label>
-        <label class="field">Файл<input id="ghPath" size="10" value="data.json" autocomplete="off"></label>
-        <label class="field">Пароль для просмотра (его вводит врач)<input id="ghViewPw" type="password" size="18" autocomplete="new-password"></label>
-        <label class="field" style="flex:1;min-width:240px">Токен (fine-grained, Contents: Read and write)<input id="ghToken" type="password" style="width:100%" autocomplete="off" placeholder="github_pat_…"></label>
-      </div>
-      <div class="tools" style="margin-top:10px">
-        <button id="ghApply">Сохранить настройки</button>
-        <button id="ghTest">Проверить подключение</button>
-        <button id="ghForget">Удалить токен из браузера</button>
-      </div>
-      <p class="small muted" style="margin:10px 0 0">Токен и пароль хранятся только в этом браузере. Перед отправкой данные шифруются этим паролем (AES-256-GCM, ключ из пароля через PBKDF2-SHA256, 600 000 итераций) — в репозиторий попадает только шифротекст. Пароль лучше длинный: 4–5 случайных слов или 14+ символов. Если его забыть, данные на GitHub не расшифровать (локальная копия в браузере останется).</p>
-    </details>
+    <p class="small muted" id="ghInfo" style="margin:0"></p>
   </section>
 
   <section class="noprint" id="toolsSec" hidden>
@@ -265,17 +251,19 @@ body.locked .wrap{display:none}
     <span id="updated"></span>
     <span class="noprint" id="modeWrap" hidden> · <a href="#" id="modeLink">Открыть как видит врач</a></span>
     <span class="noprint" id="forgetWrap" hidden> · <a href="#" id="forgetPw">Забыть пароль на этом устройстве</a></span>
+    <span class="noprint" id="logoutWrap" hidden> · <a href="#" id="logout">Выйти из режима отметок</a></span>
   </footer>
 </div>
 <div class="toast" id="toast"></div>
 
+<div class="loader" id="loader">Загрузка…</div>
 <div class="lock" id="lock" hidden>
   <form id="lockForm" autocomplete="off">
-    <h2>Дневник приёма препаратов</h2>
-    <div class="muted small">Введите пароль, чтобы открыть данные.</div>
+    <h2 id="lockTitle">Дневник приёма препаратов</h2>
+    <div class="muted small" id="lockSub">Введите пароль, чтобы открыть данные.</div>
     <input type="password" id="lockPw" placeholder="Пароль" autocomplete="current-password" autofocus>
     <label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lockShow"> показать пароль</label>
-    <label class="small muted" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="lockRemember"> запомнить на этом устройстве</label>
+    <label class="small muted" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="lockRemember"> запомнить на этом устройстве (на 12 часов)</label>
     <div class="err" id="lockErr"></div>
     <button class="primary" type="submit" id="lockBtn">Открыть</button>
   </form>
@@ -324,79 +312,71 @@ function normalize(x){
   Object.keys(x.symptoms).forEach(function(k){var s=x.symptoms[k];if(s.type&&!s.bristol&&LEGACY[s.type])s.bristol=LEGACY[s.type];delete s.type;});
   return x;
 }
-function save(){if(!EDIT)return;try{localStorage.setItem(LS_KEY,JSON.stringify(D));}catch(e){}ghDirty();}
-
+function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show");},1800);}
 /* ---------- crypto ---------- */
-var KDF_ITER=600000,PW_KEY="medtracker.pw",REMOTE=null;
+var KDF_ITER=600000,REMOTE=null,CONFIG_ENV=null,CFG=null,DRAFT_KEY=null;
+var VIEW_PW="medtracker.pw",OWNER_PW="medtracker.opw",DRAFT="medtracker.draft",DRAFT_SALT="medtracker.draftSalt",PUSHED="medtracker.pushedHash",REMEMBER_MS=12*3600*1000;
 function b64e(u8){var s="",i;for(i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s);}
 function b64d(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
 function deriveKey(pw,salt,iter){return crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]).then(function(k){return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:iter,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);});}
-function encryptData(obj,pw){var salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-  return deriveKey(pw,salt,KDF_ITER).then(function(key){return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,new TextEncoder().encode(JSON.stringify(obj)));})
-  .then(function(ct){return {enc:"medtracker-aesgcm-v1",kdf:"PBKDF2-SHA256",iter:KDF_ITER,salt:b64e(salt),iv:b64e(iv),ct:b64e(new Uint8Array(ct))};});}
-function decryptData(env,pw){return deriveKey(pw,b64d(env.salt),env.iter||KDF_ITER).then(function(key){return crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(env.iv)},key,b64d(env.ct));}).then(function(pt){return JSON.parse(new TextDecoder().decode(pt));});}
-function savedPw(){try{return sessionStorage.getItem(PW_KEY)||localStorage.getItem(PW_KEY)||"";}catch(e){return "";}}
-function storePw(pw,remember){try{sessionStorage.setItem(PW_KEY,pw);if(remember)localStorage.setItem(PW_KEY,pw);}catch(e){}}
-function forgetPw(){try{sessionStorage.removeItem(PW_KEY);localStorage.removeItem(PW_KEY);}catch(e){}}
+function aesEnc(key,obj){var iv=crypto.getRandomValues(new Uint8Array(12));return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,new TextEncoder().encode(JSON.stringify(obj))).then(function(ct){return {iv:b64e(iv),ct:b64e(new Uint8Array(ct))};});}
+function aesDec(key,rec){return crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(rec.iv)},key,b64d(rec.ct)).then(function(pt){return JSON.parse(new TextDecoder().decode(pt));});}
+function encryptData(obj,pw){var salt=crypto.getRandomValues(new Uint8Array(16));return deriveKey(pw,salt,KDF_ITER).then(function(k){return aesEnc(k,obj);}).then(function(r){return {enc:"medtracker-aesgcm-v1",kdf:"PBKDF2-SHA256",iter:KDF_ITER,salt:b64e(salt),iv:r.iv,ct:r.ct};});}
+function decryptData(env,pw){return deriveKey(pw,b64d(env.salt),env.iter||KDF_ITER).then(function(k){return aesDec(k,env);});}
+function sha256(str){return crypto.subtle.digest("SHA-256",new TextEncoder().encode(str)).then(function(h){return b64e(new Uint8Array(h));});}
+/* remembered passwords: session (until tab closes) or 12 h */
+function getPw(key){try{var s=sessionStorage.getItem(key);if(s)return s;var raw=localStorage.getItem(key);if(!raw)return "";var o=null;try{o=JSON.parse(raw);}catch(e){}
+  if(!o||typeof o!=="object"||!o.exp||o.exp<Date.now()){localStorage.removeItem(key);return "";}return o.pw||"";}catch(e){return "";}}
+function setPw(key,pw,remember){try{sessionStorage.setItem(key,pw);if(remember)localStorage.setItem(key,JSON.stringify({pw:pw,exp:Date.now()+REMEMBER_MS}));else localStorage.removeItem(key);}catch(e){}}
+function clearPw(key){try{sessionStorage.removeItem(key);localStorage.removeItem(key);}catch(e){}}
+/* encrypted local draft (edit mode) */
+function save(){if(!EDIT||!DRAFT_KEY)return;var snap=JSON.stringify(D);
+  sha256(snap).then(function(h){var dirty=true;try{dirty=localStorage.getItem(PUSHED)!==h;}catch(e){}ghDirtyShow(dirty);
+    return aesEnc(DRAFT_KEY,JSON.parse(snap)).then(function(r){r.dirty=dirty;try{localStorage.setItem(DRAFT,JSON.stringify(r));}catch(e){}});});}
+function ghDirty(){if(!EDIT||!$("ghSave"))return;sha256(JSON.stringify(D)).then(function(h){var last=null;try{last=localStorage.getItem(PUSHED);}catch(e){}ghDirtyShow(h!==last);});}
+function ghDirtyShow(d){var b=$("ghSave");if(!b)return;b.textContent=d?"Сохранить на GitHub •":"Сохранить на GitHub";b.title=d?"Есть несохранённые на GitHub изменения":"Всё сохранено";}
+function purgeLegacy(){try{["medtracker.v1","medtracker.github","medtracker.lastPushed"].forEach(function(k){localStorage.removeItem(k);});}catch(e){}}
 
 /* ---------- GitHub ---------- */
-var GH_KEY="medtracker.github",GH_PUSHED="medtracker.lastPushed",API="https://api.github.com",API_VER="2026-03-10";
-function ghCfg(){var c={};try{c=JSON.parse(localStorage.getItem(GH_KEY)||"{}");}catch(e){}
-  var h=location.hostname,m=h.match(/^([^.]+)\.github\.io$/i);
-  if(!c.owner&&m)c.owner=m[1];
-  if(!c.repo&&m){var seg=location.pathname.split("/").filter(Boolean)[0];c.repo=seg&&!/\.html?$/i.test(seg)?seg:(m[1]+".github.io");}
-  c.branch=c.branch||"main";c.path=c.path||"data.json";return c;}
-function ghStore(c){try{localStorage.setItem(GH_KEY,JSON.stringify(c));}catch(e){}}
-function ghFill(){var c=ghCfg();$("ghOwner").value=c.owner||"";$("ghRepo").value=c.repo||"";$("ghBranch").value=c.branch;$("ghPath").value=c.path;$("ghToken").value=c.token||"";$("ghViewPw").value=c.viewPw||"";
-  $("ghSettings").open=!(c.owner&&c.repo&&c.token&&c.viewPw);ghDirty();
-  if(REMOTE&&!REMOTE.enc)ghMsg("Сейчас data.json на сайте не зашифрован. Задайте пароль и нажмите «Сохранить на GitHub».","err");}
-function ghRead(){var c=ghCfg();c.owner=$("ghOwner").value.trim();c.repo=$("ghRepo").value.trim();c.branch=$("ghBranch").value.trim()||"main";c.path=$("ghPath").value.trim().replace(/^\/+/,"")||"data.json";var tk=$("ghToken").value.trim();if(tk)c.token=tk;var vp=$("ghViewPw").value;if(vp)c.viewPw=vp;return c;}
+var API="https://api.github.com",API_VER="2026-03-10";
 function ghMsg(text,kind){var s=$("ghStatus");s.innerHTML=text;s.style.color=kind==="err"?"#8f4343":kind==="ok"?"#3c6b53":"var(--muted)";}
-function ghDirty(){if(!EDIT||!$("ghSave"))return;var cur="",last=null;try{cur=JSON.stringify(D);last=localStorage.getItem(GH_PUSHED);}catch(e){}
-  var dirty=cur!==last;$("ghSave").textContent=dirty?"Сохранить на GitHub •":"Сохранить на GitHub";$("ghSave").title=dirty?"Есть несохранённые на GitHub изменения":"Всё сохранено";}
-function b64utf8(str){var bytes=new TextEncoder().encode(str),bin="",i;for(i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin);}
-function ghUrl(c){return API+"/repos/"+encodeURIComponent(c.owner)+"/"+encodeURIComponent(c.repo)+"/contents/"+c.path.split("/").map(encodeURIComponent).join("/");}
+function b64utf8(str){return b64e(new TextEncoder().encode(str));}
+function ghUrl(c){return API+"/repos/"+encodeURIComponent(c.owner)+"/"+encodeURIComponent(c.repo)+"/contents/"+(c.path||"data.json").split("/").map(encodeURIComponent).join("/");}
 function ghHeaders(c){return {"Accept":"application/vnd.github+json","Authorization":"Bearer "+c.token,"X-GitHub-Api-Version":API_VER};}
 function ghErr(status,body,stage){
   var m=(body&&body.message)||"";
-  if(status===401)return "Токен недействителен или истёк. Создайте новый и вставьте в настройках.";
+  if(status===401)return "Токен недействителен или истёк. Создайте новый токен и обновите config.json через setup.html.";
   if(status===403)return "Нет прав на запись. Проверьте, что у токена выбран этот репозиторий и разрешение Contents: Read and write."+(m?" ("+esc(m)+")":"");
-  if(status===404)return stage==="get"?"Репозиторий не найден или токен не имеет к нему доступа. Проверьте владельца, название и доступ токена.":"Не найдено: проверьте репозиторий и ветку.";
+  if(status===404)return stage==="get"?"Репозиторий не найден или токен не имеет к нему доступа.":"Не найдено: проверьте репозиторий и ветку в config.json.";
   if(status===409)return "Конфликт версий файла. Нажмите «Сохранить» ещё раз.";
-  if(status===422)return "GitHub отклонил запрос"+(m?": "+esc(m):"")+". Проверьте имя ветки.";
+  if(status===422)return "GitHub отклонил запрос"+(m?": "+esc(m):"")+".";
   if(status===0)return "Нет связи с GitHub. Проверьте интернет.";
   return "Ошибка GitHub "+status+(m?": "+esc(m):"");
 }
 function ghFetch(url,opt){return fetch(url,opt).then(function(r){return r.text().then(function(tx){var j=null;try{j=tx?JSON.parse(tx):null;}catch(e){}return {status:r.status,body:j};});},function(){return {status:0,body:null};});}
-function ghGetSha(c){return ghFetch(ghUrl(c)+"?ref="+encodeURIComponent(c.branch),{headers:ghHeaders(c),cache:"no-store"}).then(function(r){
+function ghGetSha(c){return ghFetch(ghUrl(c)+"?ref="+encodeURIComponent(c.branch||"main"),{headers:ghHeaders(c),cache:"no-store"}).then(function(r){
   if(r.status===200)return {sha:r.body&&r.body.sha};if(r.status===404){
     return ghFetch(API+"/repos/"+encodeURIComponent(c.owner)+"/"+encodeURIComponent(c.repo),{headers:ghHeaders(c)}).then(function(rr){if(rr.status===200)return {sha:null};throw {status:rr.status,body:rr.body,stage:"get"};});}
   throw {status:r.status,body:r.body,stage:"get"};});}
 var ghBusy=false;
 function ghPush(retry){
-  var c=ghCfg();if(!c.owner||!c.repo||!c.token){$("ghSettings").open=true;ghMsg("Заполните настройки подключения и нажмите «Сохранить настройки».","err");return;}
-  if(!c.viewPw){$("ghSettings").open=true;ghMsg("Задайте пароль для просмотра — без него данные не будут зашифрованы.","err");return;}
+  var c=CFG;if(!c){ghMsg("Нет настроек: войдите в режим отметок заново.","err");return;}
   if(ghBusy)return;ghBusy=true;$("ghSave").disabled=true;ghMsg("Сохраняю…");
-  D.updatedThrough=today();save();
-  var payload;
-  encryptData(D,c.viewPw).then(function(env){payload=JSON.stringify(env)+"\n";REMOTE=env;return ghGetSha(c);}).then(function(info){
+  D.updatedThrough=today();
+  var snap=JSON.stringify(D),payload;
+  encryptData(JSON.parse(snap),c.viewPw).then(function(env){payload=JSON.stringify(env)+"\n";REMOTE=env;return ghGetSha(c);}).then(function(info){
     var now=new Date(),stamp=today().split("-").reverse().join(".")+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
-    var body={message:"updated on "+stamp,content:b64utf8(payload),branch:c.branch};if(info.sha)body.sha=info.sha;
+    var body={message:"Дневник: обновление "+stamp,content:b64utf8(payload),branch:c.branch||"main"};if(info.sha)body.sha=info.sha;
     return ghFetch(ghUrl(c),{method:"PUT",headers:Object.assign({"Content-Type":"application/json"},ghHeaders(c)),body:JSON.stringify(body)});
   }).then(function(r){
     if(r.status===200||r.status===201){
-      try{localStorage.setItem(GH_PUSHED,JSON.stringify(D));}catch(e){}
-      var link=r.body&&r.body.commit&&r.body.commit.html_url;
-      var now=new Date();ghMsg("Сохранено (зашифровано) в "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0")+(link?' · <a href="'+esc(link)+'" target="_blank" rel="noopener">коммит</a>':"")+" · сайт обновится в течение ~10 минут","ok");
-      render();return;}
+      return sha256(snap).then(function(h){try{localStorage.setItem(PUSHED,h);}catch(e){}save();
+        var link=r.body&&r.body.commit&&r.body.commit.html_url;var now=new Date();
+        ghMsg("Сохранено (зашифровано) в "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0")+(link?' · <a href="'+esc(link)+'" target="_blank" rel="noopener">коммит</a>':"")+" · сайт обновится в течение ~10 минут","ok");render();});}
     if(r.status===409&&!retry){ghBusy=false;$("ghSave").disabled=false;return ghPush(true);}
     throw {status:r.status,body:r.body,stage:"put"};
-  }).catch(function(e){ghMsg(ghErr(e.status||0,e.body,e.stage),"err");}).then(function(){ghBusy=false;$("ghSave").disabled=false;ghDirty();});
+  }).catch(function(e){ghMsg(ghErr(e.status||0,e&&e.body,e&&e.stage),"err");}).then(function(){ghBusy=false;$("ghSave").disabled=false;ghDirty();});
 }
-function ghTest(){var c=ghRead();ghStore(c);if(!c.owner||!c.repo||!c.token){ghMsg("Заполните владельца, репозиторий и токен.","err");return;}
-  ghMsg("Проверяю…");ghGetSha(c).then(function(info){ghMsg(info.sha?"Подключение работает: файл "+esc(c.path)+" найден, можно сохранять.":"Подключение работает: файла "+esc(c.path)+" ещё нет — он будет создан при первом сохранении.","ok");})
-  .catch(function(e){ghMsg(ghErr(e.status||0,e.body,"get"),"err");});}
-function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show");},1600);}
 
 /* ---------- render ---------- */
 function render(){
@@ -404,6 +384,7 @@ function render(){
   var days=range(D.courseStart,through());
   $("period").textContent="Курс с "+fmtY(D.courseStart)+" · данные по "+fmtY(through())+" · "+plural(days.length,["день","дня","дней"]);
   $("editBanner").hidden=!EDIT;$("toolsSec").hidden=!EDIT;$("ghSec").hidden=!EDIT;
+  if(EDIT&&CFG)$("ghInfo").textContent="Репозиторий: "+CFG.owner+"/"+CFG.repo+" · настройки и пароли задаются только через setup.html.";
   $("updated").textContent="Обновлено: "+fmtY(D.updatedThrough||through());
   $("modeWrap").hidden=!EDIT;
   renderKpis(days);renderMatrix(days);renderDay();renderMeds();renderSym(days);renderLabs();renderEvents();
@@ -575,8 +556,9 @@ document.addEventListener("click",function(e){
   if(c&&$("matrix").contains(c)){setDay(c.getAttribute("data-day"));$("callout").classList.add("done");if(window.innerWidth<=980)$("daySec").scrollIntoView({behavior:"smooth",block:"start"});return;}
   if(t.id==="prevDay")setDay(add(selDay,-1));
   else if(t.id==="nextDay")setDay(add(selDay,1));
-  else if(t.id==="modeLink"){e.preventDefault();if(EDIT){history.replaceState(null,"",location.pathname+location.search);}else{location.hash="edit";}boot();}
-  else if(t.id==="forgetPw"){e.preventDefault();forgetPw();location.reload();}
+  else if(t.id==="modeLink"){e.preventDefault();location.href=location.pathname+location.search;}
+  else if(t.id==="forgetPw"){e.preventDefault();clearPw(VIEW_PW);location.reload();}
+  else if(t.id==="logout"){e.preventDefault();clearPw(OWNER_PW);location.reload();}
   else if(!EDIT)return;
   else if(t.id==="allDay"||t.id==="noneDay"){var on=t.id==="allDay";D.log[selDay]=D.log[selDay]||{};D.meds.forEach(function(m){if(!activeOn(m,selDay))return;m.slots.forEach(function(_,i){if(on)D.log[selDay][m.id+":"+i]=true;else delete D.log[selDay][m.id+":"+i];});});renderDay();changed(false);}
   else if(t.id==="lAdd"){var n=$("lN").value.trim(),v=$("lV").value.trim().replace(",",".");if(!n||v===""||isNaN(+v)){toast("Укажите показатель и число");return;}
@@ -589,9 +571,6 @@ document.addEventListener("click",function(e){
   else if(t.id==="resetBtn"){if(t.dataset.armed){delete t.dataset.armed;t.textContent="Загрузить версию с GitHub";loadRemoteIntoEdit();}else{t.dataset.armed="1";t.textContent="Нажмите ещё раз: локальные отметки заменятся";setTimeout(function(){if(t.dataset.armed){delete t.dataset.armed;t.textContent="Загрузить версию с GitHub";}},3500);}}
   else if(t.id==="printBtn")window.print();
   else if(t.id==="ghSave")ghPush(false);
-  else if(t.id==="ghApply"){ghStore(ghRead());ghFill();ghMsg("Настройки сохранены.","ok");}
-  else if(t.id==="ghTest")ghTest();
-  else if(t.id==="ghForget"){var c=ghCfg();delete c.token;ghStore(c);$("ghToken").value="";ghMsg("Токен удалён из этого браузера.","ok");}
 });
 document.addEventListener("change",function(e){
   var t=e.target;
@@ -606,58 +585,87 @@ document.addEventListener("change",function(e){
   if(t.hasAttribute("data-mstart")){D.meds[+t.getAttribute("data-mstart")].start=t.value||null;changed(true);return;}
   if(t.hasAttribute("data-mend")){D.meds[+t.getAttribute("data-mend")].end=t.value||null;changed(true);return;}
   if(t.id==="importFile"&&t.files[0]){var r=new FileReader();r.onload=function(){var j;try{j=JSON.parse(r.result);}catch(err){toast("Не удалось прочитать файл");return;}
-      if(j&&j.enc){var pw=ghCfg().viewPw||savedPw();if(!pw){toast("Файл зашифрован: сначала задайте пароль в настройках");return;}
+      if(j&&j.enc){var pw=CFG&&CFG.viewPw;if(!pw){toast("Не удалось расшифровать файл");return;}
         decryptData(j,pw).then(function(o){D=normalize(o);save();selDay=through();render();toast("Данные импортированы");},function(){toast("Пароль не подходит к этому файлу");});return;}
       D=normalize(j);save();selDay=through();render();toast("Данные импортированы");};r.readAsText(t.files[0]);t.value="";}
 });
-window.addEventListener("hashchange",boot);
+window.addEventListener("hashchange",function(){location.reload();});
 var hovDay=null;
 function setHov(d){if(d===hovDay)return;var mx=$("matrix");if(hovDay)mx.querySelectorAll('[data-day="'+hovDay+'"]').forEach(function(el){el.classList.remove("hov");});hovDay=d;if(d)mx.querySelectorAll('[data-day="'+d+'"]').forEach(function(el){el.classList.add("hov");});}
 $("matrix").addEventListener("mouseover",function(e){var c=e.target.closest("[data-day]");setHov(c?c.getAttribute("data-day"):null);});
 $("matrix").addEventListener("mouseleave",function(){setHov(null);});
 
 function emptyData(){return {title:"Дневник приёма препаратов",courseStart:today(),updatedThrough:today(),meds:[],log:{},symptoms:{},labs:[],events:[]};}
-function boot(){
-  EDIT=location.hash==="#edit";
-  var base=BASE?JSON.parse(JSON.stringify(BASE)):null;
-  if(EDIT){try{var s=localStorage.getItem(LS_KEY);if(s)base=JSON.parse(s);}catch(e){}}
-  if(!base&&REMOTE&&REMOTE.enc){showLock();return;}
-  document.body.classList.remove("locked");$("lock").hidden=true;
-  D=normalize(base||emptyData());
-  selDay=through();
-  render();
-  if(!base&&!EDIT)$("period").textContent="Данные пока не опубликованы.";
-  if(!base&&EDIT)ghMsg("Данных пока нет: импортируйте резервную копию (раздел «Данные») или начните отмечать.","");
-  if(EDIT)ghFill();
-  var pwSaved=savedPw();$("forgetWrap").hidden=!(REMOTE&&REMOTE.enc&&pwSaved);
+function showApp(obj,note){
+  document.body.classList.remove("loading","locked");$("lock").hidden=true;
+  D=normalize(obj||emptyData());selDay=through();render();
+  if(!obj&&!EDIT)$("period").textContent="Данные пока не опубликованы.";
+  if(EDIT){ghDirty();if(note)ghMsg(note,"");}
+  $("forgetWrap").hidden=EDIT||!getPw(VIEW_PW);
+  $("logoutWrap").hidden=!EDIT;
 }
-function showLock(msg){document.body.classList.add("locked");$("lock").hidden=false;$("lockErr").textContent=msg||"";$("lockPw").value="";setTimeout(function(){$("lockPw").focus();},50);}
-function unlockWith(pw,remember,silent){
-  return decryptData(REMOTE,pw).then(function(obj){BASE=obj;storePw(pw,remember);
-    if(EDIT){var c=ghCfg();if(!c.viewPw){c.viewPw=pw;ghStore(c);}}
-    boot();return true;},function(){if(!silent)showLock("Неверный пароль");else{forgetPw();showLock();}return false;});
+function showLock(msg){
+  document.body.classList.remove("loading");document.body.classList.add("locked");$("lock").hidden=false;
+  $("lockTitle").textContent=EDIT?"Режим отметок":"Дневник приёма препаратов";
+  $("lockSub").textContent=EDIT?"Введите пароль владельца.":"Введите пароль, чтобы открыть данные.";
+  $("lockErr").textContent=msg||"";$("lockPw").value="";setTimeout(function(){$("lockPw").focus();},50);
+}
+function showFatal(html){document.body.classList.remove("loading");document.body.classList.add("locked");$("lock").hidden=false;$("lockForm").innerHTML=html;}
+/* view mode */
+function unlockView(pw,remember,silent){
+  return decryptData(REMOTE,pw).then(function(obj){if(!silent)setPw(VIEW_PW,pw,remember);showApp(obj);return true;},
+    function(){if(silent){clearPw(VIEW_PW);showLock();}else showLock("Неверный пароль");return false;});
+}
+/* edit mode: owner password opens config.json (token + view password), then data */
+function unlockEdit(pw,remember,silent){
+  return decryptData(CONFIG_ENV,pw).then(function(cfg){
+    CFG=cfg;if(!silent)setPw(OWNER_PW,pw,remember);
+    var saltB64=null;try{saltB64=localStorage.getItem(DRAFT_SALT);}catch(e){}
+    var salt=saltB64?b64d(saltB64):crypto.getRandomValues(new Uint8Array(16));
+    if(!saltB64)try{localStorage.setItem(DRAFT_SALT,b64e(salt));}catch(e){}
+    return deriveKey(pw,salt,KDF_ITER).then(function(k){DRAFT_KEY=k;return loadEditData();});
+  },function(){if(silent){clearPw(OWNER_PW);showLock();}else showLock("Неверный пароль");return false;});
+}
+function loadEditData(){
+  var draft=null;try{draft=JSON.parse(localStorage.getItem(DRAFT)||"null");}catch(e){}
+  var legacy=null;try{legacy=JSON.parse(localStorage.getItem("medtracker.v1")||"null");}catch(e){}
+  var remoteP=!REMOTE?Promise.resolve(null):(REMOTE.enc?decryptData(REMOTE,CFG.viewPw).catch(function(){return "BADPW";}):Promise.resolve(REMOTE));
+  var draftP=draft?aesDec(DRAFT_KEY,draft).catch(function(){return null;}):Promise.resolve(null);
+  return Promise.all([remoteP,draftP]).then(function(res){
+    var remote=res[0],local=res[1],note="";
+    if(remote==="BADPW"){remote=null;note="Пароль просмотра из config.json не подходит к data.json на сайте. Проверьте setup.html.";}
+    var obj=null;
+    if(local&&draft.dirty){obj=local;note=note||"Открыты несохранённые изменения с этого устройства. Не забудьте «Сохранить на GitHub».";}
+    else if(legacy){obj=legacy;note=note||"Перенесены отметки из этого браузера. Нажмите «Сохранить на GitHub».";}
+    else obj=remote||local;
+    purgeLegacy();
+    if(!obj)note=note||"Данных пока нет: импортируйте резервную копию (раздел «Данные») или начните отмечать.";
+    showApp(obj,note);save();return true;
+  });
 }
 function loadRemoteIntoEdit(){
   if(!REMOTE){toast("На сайте пока нет data.json");return;}
-  var apply=function(o){try{localStorage.removeItem(LS_KEY);}catch(_){}BASE=o;D=normalize(JSON.parse(JSON.stringify(o)));save();selDay=through();render();toast("Загружена версия с GitHub");};
-  if(!REMOTE.enc){apply(REMOTE);return;}
-  var pw=ghCfg().viewPw||savedPw();
-  if(!pw){toast("Задайте пароль для просмотра в настройках");return;}
-  decryptData(REMOTE,pw).then(apply,function(){toast("Пароль в настройках не подходит к данным на сайте");});
+  var p=REMOTE.enc?decryptData(REMOTE,CFG.viewPw):Promise.resolve(REMOTE);
+  p.then(function(o){try{localStorage.removeItem(DRAFT);}catch(_){}D=normalize(JSON.parse(JSON.stringify(o)));selDay=through();render();
+    sha256(JSON.stringify(D)).then(function(h){try{localStorage.setItem(PUSHED,h);}catch(e){}save();});toast("Загружена версия с GitHub");},
+    function(){toast("Не удалось расшифровать data.json");});
 }
 $("lockForm").addEventListener("submit",function(e){e.preventDefault();var pw=$("lockPw").value;if(!pw){$("lockErr").textContent="Введите пароль";return;}
   $("lockBtn").disabled=true;$("lockBtn").textContent="Проверяю…";$("lockErr").textContent="";
-  unlockWith(pw,$("lockRemember").checked,false).then(function(){$("lockBtn").disabled=false;$("lockBtn").textContent="Открыть";});});
+  (EDIT?unlockEdit:unlockView)(pw,$("lockRemember").checked,false).then(function(){$("lockBtn").disabled=false;$("lockBtn").textContent="Открыть";});});
 $("lockShow").addEventListener("change",function(){$("lockPw").type=this.checked?"text":"password";});
+function getJson(name){return fetch(name,{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});}
 function start(){
-  if(!window.crypto||!crypto.subtle){document.body.innerHTML='<p style="padding:24px;font:15px sans-serif">Браузер не поддерживает шифрование (нужен https или localhost).</p>';return;}
-  fetch("data.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}).then(function(j){
-    REMOTE=j;
-    if(j&&j.enc){
-      var hasLocal=false;try{hasLocal=location.hash==="#edit"&&!!localStorage.getItem(LS_KEY);}catch(e){}
-      if(hasLocal){BASE=null;boot();return;}
-      var pw=savedPw();if(pw){unlockWith(pw,false,true);}else{EDIT=location.hash==="#edit";showLock();}
-    }else{BASE=j;boot();}
+  EDIT=location.hash==="#edit";
+  if(!window.crypto||!crypto.subtle){showFatal('<p class="small">Браузер не поддерживает шифрование (нужен https или localhost).</p>');return;}
+  Promise.all([getJson("data.json"),EDIT?getJson("config.json"):Promise.resolve(null)]).then(function(r){
+    REMOTE=r[0];CONFIG_ENV=r[1];
+    if(EDIT){
+      if(!CONFIG_ENV||!CONFIG_ENV.enc){showFatal('<h2>Режим отметок</h2><p class="small muted">Не найден файл <code>config.json</code>. Создайте его с помощью <code>setup.html</code> и загрузите в репозиторий.</p>');return;}
+      var opw=getPw(OWNER_PW);if(opw)unlockEdit(opw,false,true);else showLock();return;
+    }
+    if(REMOTE&&REMOTE.enc){var pw=getPw(VIEW_PW);if(pw)unlockView(pw,false,true);else showLock();}
+    else showApp(REMOTE);
   });
 }
 start();
