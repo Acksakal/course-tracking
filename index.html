@@ -381,7 +381,7 @@ function ghPush(retry){
   var payload;
   encryptData(D,c.viewPw).then(function(env){payload=JSON.stringify(env)+"\n";REMOTE=env;return ghGetSha(c);}).then(function(info){
     var now=new Date(),stamp=today().split("-").reverse().join(".")+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
-    var body={message:"Дневник: обновление "+stamp,content:b64utf8(payload),branch:c.branch};if(info.sha)body.sha=info.sha;
+    var body={message:"updated on "+stamp,content:b64utf8(payload),branch:c.branch};if(info.sha)body.sha=info.sha;
     return ghFetch(ghUrl(c),{method:"PUT",headers:Object.assign({"Content-Type":"application/json"},ghHeaders(c)),body:JSON.stringify(body)});
   }).then(function(r){
     if(r.status===200||r.status===201){
