@@ -134,6 +134,15 @@ body.loading .loader{display:flex}
 .mx .hov{filter:brightness(.9)}
 .mx thead th.hov{color:var(--ink);background:#efeee9}
 .mx td.none,.mx td.wait{cursor:pointer}
+.dlg{position:fixed;inset:0;background:rgba(43,47,46,.35);display:flex;align-items:flex-start;justify-content:center;padding:6vh 14px;z-index:20;overflow:auto}
+.dlg[hidden]{display:none}
+.dlg-card{background:var(--card);border-radius:16px;padding:20px 22px;width:100%;max-width:560px;box-shadow:0 10px 40px rgba(0,0,0,.12)}
+.dlg-card h2{margin:0 0 12px;font-size:18px}
+.dlg-card .field input{width:100%}
+.slotrow{display:grid;grid-template-columns:1.3fr .8fr 1.2fr auto;gap:6px;margin-bottom:6px;align-items:center}
+.slotrow select,.slotrow input{width:100%;min-width:0}
+.medit{font-size:12px;padding:2px 8px;margin-top:6px}
+@media (max-width:560px){.slotrow{grid-template-columns:1fr 1fr}.slotrow input.sn{grid-column:1/-1}}
 @media (max-width:980px){
   .dayboard{grid-template-columns:1fr}
   .db-right{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:16px}
@@ -264,6 +273,23 @@ body.loading .loader{display:flex}
   </footer>
 </div>
 <div class="toast" id="toast"></div>
+<div class="dlg" id="medDlg" hidden>
+  <div class="dlg-card" role="dialog" aria-modal="true" aria-labelledby="mdTitle">
+    <h2 id="mdTitle">Препарат</h2>
+    <label class="field">Название<input id="mdName"></label>
+    <label class="field">Доза (кратко, для таблиц)<input id="mdDose" placeholder="например: 2 капс. в день"></label>
+    <label class="field">Примечание<input id="mdNote" placeholder="необязательно"></label>
+    <div class="grp" style="margin-top:6px"><h3>Приёмы в течение дня</h3></div>
+    <div id="mdSlots"></div>
+    <button id="mdAddSlot" type="button">+ Добавить приём</button>
+    <p class="small muted" id="mdHint" style="margin:10px 0 0">Каждый приём — отдельная галочка в карточке дня. Если пьёте 2 капсулы за один раз — это один приём с количеством «2 капс.».</p>
+    <div class="err small" id="mdErr" style="color:#8f4343;min-height:18px;margin-top:6px"></div>
+    <div class="tools" style="justify-content:space-between;margin-top:6px">
+      <button id="mdDelete" type="button" style="color:#8f4343">Удалить препарат</button>
+      <span class="tools"><button id="mdCancel" type="button">Отмена</button><button class="primary" id="mdSave" type="button">Сохранить</button></span>
+    </div>
+  </div>
+</div>
 
 <div class="loader" id="loader">Загрузка…</div>
 <div class="lock" id="lock" hidden>
@@ -387,6 +413,43 @@ function ghPush(retry){
   }).catch(function(e){ghMsg(ghErr(e.status||0,e&&e.body,e&&e.stage),"err");}).then(function(){ghBusy=false;$("ghSave").disabled=false;ghDirty();});
 }
 
+/* ---------- medication editor ---------- */
+var mdIdx=null;
+function slotRow(sl,orig){return '<div class="slotrow" data-orig="'+(orig==null?"":orig)+'"><select class="sg">'+GROUPS.map(function(g){return '<option value="'+g[0]+'"'+(sl.g===g[0]?" selected":"")+'>'+esc(g[1])+'</option>';}).join("")+'</select><input class="sa" placeholder="кол-во, напр. 1 капс." value="'+esc(sl.n||"")+'"><input class="sn" placeholder="примечание" value="'+esc(sl.note||"")+'"><button type="button" class="del sdel" title="Убрать приём">×</button></div>';}
+function openMed(idx){
+  mdIdx=idx;var m=idx==null?{name:"",dose:"",note:"",slots:[{g:"m3",n:"1 таб.",note:""}]}:D.meds[idx];
+  $("mdTitle").textContent=idx==null?"Новый препарат":"Изменить: "+m.name;
+  $("mdName").value=m.name||"";$("mdDose").value=m.dose||"";$("mdNote").value=m.note||"";
+  $("mdSlots").innerHTML=m.slots.map(function(sl,i){return slotRow(sl,idx==null?null:i);}).join("");
+  $("mdDelete").hidden=idx==null;$("mdErr").textContent="";$("medDlg").hidden=false;setTimeout(function(){$("mdName").focus();},30);
+}
+function closeMed(){$("medDlg").hidden=true;mdIdx=null;}
+function saveMed(){
+  var name=$("mdName").value.trim();if(!name){$("mdErr").textContent="Укажите название";return;}
+  var rows=[].slice.call($("mdSlots").querySelectorAll(".slotrow"));
+  if(!rows.length){$("mdErr").textContent="Нужен хотя бы один приём";return;}
+  var slots=[],map={};
+  rows.forEach(function(r,ni){var o=r.getAttribute("data-orig");if(o!=="")map[o]=ni;slots.push({g:r.querySelector(".sg").value,n:r.querySelector(".sa").value.trim(),note:r.querySelector(".sn").value.trim()});});
+  if(mdIdx==null){
+    var id="m"+Date.now().toString(36);
+    D.meds.push({id:id,name:name,dose:$("mdDose").value.trim(),slots:slots,start:null,end:null,note:$("mdNote").value.trim()});
+  }else{
+    var m=D.meds[mdIdx];
+    // keep ticks attached to the same intake after slots are reordered or removed
+    Object.keys(D.log).forEach(function(day){var L=D.log[day],moved={};
+      Object.keys(L).forEach(function(k){var pos=k.lastIndexOf(":");if(k.slice(0,pos)!==m.id)return;var oi=k.slice(pos+1);if(map[oi]!=null&&L[k])moved[m.id+":"+map[oi]]=true;delete L[k];});
+      Object.keys(moved).forEach(function(k){L[k]=true;});if(!Object.keys(L).length)delete D.log[day];});
+    m.name=name;m.dose=$("mdDose").value.trim();m.note=$("mdNote").value.trim();m.slots=slots;
+  }
+  closeMed();changed(true);toast("Препарат сохранён");
+}
+function deleteMed(){
+  var b=$("mdDelete");if(!b.dataset.armed){b.dataset.armed="1";b.textContent="Нажмите ещё раз — удалятся и все отметки";setTimeout(function(){delete b.dataset.armed;b.textContent="Удалить препарат";},3500);return;}
+  delete b.dataset.armed;b.textContent="Удалить препарат";
+  var m=D.meds[mdIdx];Object.keys(D.log).forEach(function(day){var L=D.log[day];Object.keys(L).forEach(function(k){if(k.slice(0,k.lastIndexOf(":"))===m.id)delete L[k];});if(!Object.keys(L).length)delete D.log[day];});
+  D.meds.splice(mdIdx,1);closeMed();changed(true);toast("Препарат удалён");
+}
+
 /* ---------- render ---------- */
 function render(){
   $("title").textContent=D.title||"Дневник приёма препаратов";
@@ -496,7 +559,7 @@ function renderMeds(){
     var sched=m.slots.map(function(sl){return esc(GL[sl.g]||sl.g)+": "+esc(sl.n||"");}).join("<br>");
     var period=m.start?(fmt(m.start)+" – "+(m.end?fmt(m.end):"по н.в.")):"не начат";
     var status=!started(m)?'<span class="pill">не начат</span>':(m.end&&m.end<through()?'<span class="pill off">отменён</span>':'<span class="pill on">принимается</span>');
-    h+='<tr><td><b>'+esc(m.name)+'</b><div class="small muted">'+esc(m.dose)+'</div>'+(m.note?'<div class="small muted">'+esc(m.note)+'</div>':'')+'</td>'+
+    h+='<tr><td><b>'+esc(m.name)+'</b><div class="small muted">'+esc(m.dose)+'</div>'+(m.note?'<div class="small muted">'+esc(m.note)+'</div>':'')+(EDIT?'<button class="medit" data-medit="'+D.meds.indexOf(m)+'">Изменить</button>':'')+'</td>'+
       '<td class="small hide-m">'+sched+'</td>';
     if(EDIT){
       h+=dateCell(D.meds.indexOf(m),m);
@@ -510,7 +573,7 @@ function renderMeds(){
   h+='</tbody>';
   $("medTable").innerHTML=h;
   var pend=D.meds.filter(function(m){return !started(m);});
-  if(EDIT){$("pending").innerHTML='<details'+(pend.length?'':' hidden')+'><summary class="small" style="cursor:pointer">Ещё не начатые препараты ('+pend.length+') — укажите дату начала, когда начнёте</summary><table class="tb" style="margin-top:8px"><tbody>'+pend.map(function(m){return '<tr><td><b>'+esc(m.name)+'</b><div class="small muted">'+esc(m.dose)+'</div></td><td class="small">'+m.slots.map(function(sl){return esc(GL[sl.g]||sl.g)+": "+esc(sl.n||"");}).join("<br>")+'</td>'+dateCell(D.meds.indexOf(m),m)+'</tr>';}).join("")+'</tbody></table></details><p class="small muted" style="margin:10px 0 0">Дата «с» — первый день приёма, «по» — последний (при отмене).</p>';return;}
+  if(EDIT){$("pending").innerHTML='<details'+(pend.length?'':' hidden')+'><summary class="small" style="cursor:pointer">Ещё не начатые препараты ('+pend.length+') — укажите дату начала, когда начнёте</summary><table class="tb" style="margin-top:8px"><tbody>'+pend.map(function(m){return '<tr><td><b>'+esc(m.name)+'</b><div class="small muted">'+esc(m.dose)+'</div><button class="medit" data-medit="'+D.meds.indexOf(m)+'">Изменить</button></td><td class="small">'+m.slots.map(function(sl){return esc(GL[sl.g]||sl.g)+": "+esc(sl.n||"");}).join("<br>")+'</td>'+dateCell(D.meds.indexOf(m),m)+'</tr>';}).join("")+'</tbody></table></details><p class="small muted" style="margin:10px 0 0">Дата «с» — первый день приёма, «по» — последний (при отмене).</p><button id="medAdd" style="margin-top:10px">+ Добавить препарат</button>';return;}
   $("pending").innerHTML=(!EDIT&&pend.length)?'<div class="small muted" style="margin-bottom:6px">Назначены, но ещё не начаты:</div><div class="chips">'+pend.map(function(m){return '<span class="chip">'+esc(m.name+" "+m.dose)+'</span>';}).join("")+'</div>':(EDIT?'<p class="small muted" style="margin:0">Чтобы начать препарат, укажите дату «с». Чтобы отметить отмену — дату «по» (последний день приёма).</p>':"");
 }
 
@@ -581,6 +644,13 @@ document.addEventListener("click",function(e){
   else if(t.id==="resetBtn"){if(t.dataset.armed){delete t.dataset.armed;t.textContent="Загрузить версию с GitHub";loadRemoteIntoEdit();}else{t.dataset.armed="1";t.textContent="Нажмите ещё раз: локальные отметки заменятся";setTimeout(function(){if(t.dataset.armed){delete t.dataset.armed;t.textContent="Загрузить версию с GitHub";}},3500);}}
   else if(t.id==="printBtn")window.print();
   else if(t.id==="ghSave")ghPush(false);
+  else if(t.getAttribute&&t.getAttribute("data-medit")!=null)openMed(+t.getAttribute("data-medit"));
+  else if(t.id==="medAdd")openMed(null);
+  else if(t.id==="mdAddSlot"){$("mdSlots").insertAdjacentHTML("beforeend",slotRow({g:"d1",n:"",note:""},null));}
+  else if(t.classList&&t.classList.contains("sdel")){t.closest(".slotrow").remove();}
+  else if(t.id==="mdSave")saveMed();
+  else if(t.id==="mdCancel"||t.id==="medDlg")closeMed();
+  else if(t.id==="mdDelete")deleteMed();
 });
 document.addEventListener("change",function(e){
   var t=e.target;
@@ -600,6 +670,7 @@ document.addEventListener("change",function(e){
       D=normalize(j);save();selDay=through();render();toast("Данные импортированы");};r.readAsText(t.files[0]);t.value="";}
 });
 window.addEventListener("hashchange",function(){location.reload();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!$("medDlg").hidden)closeMed();});
 var hovDay=null;
 function setHov(d){if(d===hovDay)return;var mx=$("matrix");if(hovDay)mx.querySelectorAll('[data-day="'+hovDay+'"]').forEach(function(el){el.classList.remove("hov");});hovDay=d;if(d)mx.querySelectorAll('[data-day="'+d+'"]').forEach(function(el){el.classList.add("hov");});}
 $("matrix").addEventListener("mouseover",function(e){var c=e.target.closest("[data-day]");setHov(c?c.getAttribute("data-day"):null);});
