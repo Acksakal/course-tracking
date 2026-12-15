@@ -46,6 +46,8 @@ section h2{font-size:17px;margin:0 0 2px;font-weight:650}
 .mx td{width:24px;height:24px;min-width:24px;border-radius:6px;text-align:center;cursor:pointer;font-size:11px;font-weight:600}
 .mx td.wait{background:repeating-linear-gradient(45deg,#f1f0eb 0 3px,#e4e2db 3px 5px);cursor:default}
 .mx th.nm.pend{color:var(--muted);font-weight:400}
+.mx td.pause{background:#fff;box-shadow:inset 0 0 0 1.5px #c9c6bc;background-image:repeating-linear-gradient(90deg,transparent 0 4px,transparent 4px 8px)}
+.mx td.pause::after{content:"";display:block;width:8px;height:2px;margin:auto;background:#b9b5aa;border-radius:1px}
 .mx td.ok{background:var(--ok)}.mx td.part{background:var(--part)}.mx td.miss{background:var(--miss)}.mx td.none{background:var(--none);cursor:default}
 .mx td.sel{outline:2px solid var(--ink);outline-offset:1px}
 .mx td.st{background:transparent;color:var(--ink)}
@@ -144,6 +146,9 @@ body.loading .loader{display:flex}
 .slotrow{display:grid;grid-template-columns:1.3fr .8fr 1.2fr auto;gap:6px;margin-bottom:6px;align-items:center}
 .slotrow select,.slotrow input{width:100%;min-width:0}
 .medit{font-size:12px;padding:2px 8px;margin-top:6px}
+.pauserow{display:grid;grid-template-columns:1fr 1fr 1.4fr auto;gap:6px;margin-bottom:6px;align-items:center}
+.pauserow input{width:100%;min-width:0}
+@media (max-width:560px){.pauserow{grid-template-columns:1fr 1fr}.pauserow .pr{grid-column:1/-1}}
 @media (max-width:560px){.slotrow{grid-template-columns:1fr 1fr}.slotrow input.sn{grid-column:1/-1}}
 @media (max-width:980px){
   .dayboard{grid-template-columns:1fr}
@@ -190,7 +195,8 @@ body.loading .loader{display:flex}
       <span><i class="sw s-ok"></i>принято всё</span>
       <span><i class="sw s-part"></i>принято частично</span>
       <span><i class="sw s-miss"></i>пропущено</span>
-      <span><i class="sw s-none"></i>отменён</span>
+      <span><i class="sw" style="background:#fff;box-shadow:inset 0 0 0 1.5px #c9c6bc"></i>перерыв</span>
+      <span><i class="sw s-none"></i>курс завершён</span>
       <span><i class="sw" style="background:repeating-linear-gradient(45deg,#f1f0eb 0 3px,#e4e2db 3px 5px)"></i>ещё не начат</span>
       <span>Стул: число раз за день; черта снизу — тонкий, мелкими фрагментами</span>
       <span>Самочувствие: 1 <span class="fs"><i style="background:#eec3bf"></i><i style="background:#f6e0de"></i><i style="background:#f4edd9"></i><i style="background:#e1eee5"></i><i style="background:#c4ddcd"></i></span> 5 (плохо → отлично)</span>
@@ -215,7 +221,7 @@ body.loading .loader{display:flex}
 
   <section>
     <h2>По препаратам</h2>
-    <p class="hint">Принято доз из назначенных за период приёма каждого препарата.</p>
+    <p class="hint">Принято приёмов из назначенных (дни перерывов не считаются). Один приём — одна галочка, сколько бы таблеток в нём ни было.</p>
     <div style="overflow-x:auto"><table class="tb" id="medTable"></table></div>
     <div id="pending" style="margin-top:14px"></div>
   </section>
@@ -282,6 +288,18 @@ body.loading .loader{display:flex}
     <label class="field">Название<input id="mdName"></label>
     <label class="field">Доза (кратко, для таблиц)<input id="mdDose" placeholder="например: 2 капс. в день"></label>
     <label class="field">Примечание<input id="mdNote" placeholder="необязательно"></label>
+    <div class="grp" style="margin-top:6px"><h3>Курс</h3></div>
+    <div class="row2" style="align-items:end">
+      <label class="field">Начало приёма<input type="date" id="mdStart"></label>
+      <label class="field">Длительность, дней приёма<input type="number" min="1" max="3650" id="mdDays" placeholder="например, 14 или 30"></label>
+    </div>
+    <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:-2px 0 10px"><input type="checkbox" id="mdPerm"> постоянный приём (без срока)</label>
+    <div class="small muted" style="margin:-4px 0 10px">1 месяц = 30 дней. Дни перерывов в курс не входят — конец курса сдвигается сам.</div>
+    <div class="grp"><h3>Перерывы</h3></div>
+    <div id="mdPauses"></div>
+    <button id="mdAddPause" type="button">+ Добавить перерыв</button>
+    <label class="field" style="margin-top:12px">Курс завершён досрочно — последний день приёма<input type="date" id="mdEarly"></label>
+    <div class="small muted" style="margin:-6px 0 10px">Оставьте пустым, если курс не прерывали окончательно.</div>
     <div class="grp" style="margin-top:6px"><h3>Приёмы в течение дня</h3></div>
     <div id="mdSlots"></div>
     <button id="mdAddSlot" type="button">+ Добавить приём</button>
@@ -332,10 +350,48 @@ function plural(n,f){var m10=n%10,m100=n%100;return n+" "+(m10===1&&m100!==11?f[
 
 function through(){var t=EDIT?today():(D.updatedThrough||today());return t<D.courseStart?D.courseStart:t;}
 function started(m){return !!m.start && m.start<=through();}
-function activeOn(m,day){return !!m.start && m.start<=day && (!m.end || day<=m.end);}
+/* schedule: course length in intake days + pauses that shift the course */
+var SC={},SCV=0,SCD=-1;
+function bumpSched(){SCV++;}
+function inPause(m,d){var ps=m.pauses||[];for(var i=0;i<ps.length;i++){var p=ps[i];if(p.from&&d>=p.from&&(!p.to||d<=p.to))return p;}return null;}
+function computeSched(m){
+  var r={days:{},end:null,open:false,early:false,total:0};if(!m.start)return r;
+  var thr=through(),limit=add(thr,3700),cnt=0,d=m.start,fixed=!m.permanent&&m.courseDays>0;
+  while(d<=limit){
+    if(m.endedEarly&&d>m.endedEarly){r.end=m.endedEarly;r.early=true;break;}
+    var p=inPause(m,d);
+    if(p){if(!p.to){for(var x=d;x<=thr;x=add(x,1))r.days[x]="pause";r.open=true;r.openPause=p;break;}r.days[d]="pause";}
+    else{r.days[d]="active";cnt++;if(fixed&&cnt>=m.courseDays){r.end=d;break;}if(!fixed&&d>=thr)break;}
+    d=add(d,1);
+  }
+  r.total=cnt;return r;
+}
+function msched(m){if(SCD!==SCV){SC={};SCD=SCV;}return SC[m.id]||(SC[m.id]=computeSched(m));}
+function dayStatus(m,d){if(!m.start||d<m.start)return "pre";return msched(m).days[d]||"after";}
+function activeOn(m,day){return dayStatus(m,day)==="active";}
+function activeUpTo(m,day){var n=0,ds=msched(m).days;Object.keys(ds).forEach(function(k){if(k<=day&&ds[k]==="active")n++;});return n;}
+function periodInfo(m){
+  if(!m.start)return {main:"не начат",lines:[]};
+  var s=msched(m),thr=through(),main,lines=[];
+  if(m.permanent)main="с "+fmt(m.start)+" · постоянно";
+  else if(s.open)main="с "+fmt(m.start)+" · на перерыве";
+  else if(s.end)main=fmt(m.start)+" – "+fmt(s.end)+(s.early?" (досрочно)":"");
+  else main="с "+fmt(m.start);
+  if(!m.permanent&&m.courseDays>0){var done=activeUpTo(m,add(thr,-1)),left=s.early?0:Math.max(0,m.courseDays-done);
+    lines.push("курс "+plural(m.courseDays,["день","дня","дней"])+" приёма"+(left&&m.start<=thr?", осталось "+left:""));}
+  (m.pauses||[]).forEach(function(p){if(p.from)lines.push("перерыв "+(p.to?fmt(p.from)+"–"+fmt(p.to):"с "+fmt(p.from))+(p.reason?" ("+p.reason+")":""));});
+  return {main:main,lines:lines};
+}
+function medStatus(m){
+  if(!started(m))return ['','не начат'];var s=msched(m),thr=through();
+  if(dayStatus(m,thr)==="pause")return ['off','на перерыве'];
+  if(s.end&&s.end<thr)return ['',s.early?'завершён досрочно':'курс завершён'];
+  if(m.permanent)return ['on','постоянно'];
+  return ['on','принимается'];
+}
 function taken(day,m,i){return !!(D.log[day] && D.log[day][m.id+":"+i]);}
 function dayStats(day){var s=0,t=0;D.meds.forEach(function(m){if(!activeOn(m,day))return;m.slots.forEach(function(_,i){s++;if(taken(day,m,i))t++;});});return {s:s,t:t};}
-function medDays(m){if(!started(m))return [];var a=m.start<D.courseStart?D.courseStart:m.start;var e=m.end&&m.end<through()?m.end:through();return range(a,e);}
+function medDays(m){if(!started(m))return [];var a=m.start<D.courseStart?D.courseStart:m.start;return range(a,through()).filter(function(d){return activeOn(m,d);});}
 function medStats(m){var s=0,t=0;medDays(m).forEach(function(day){m.slots.forEach(function(_,i){s++;if(taken(day,m,i))t++;});});return {s:s,t:t,days:medDays(m).length};}
 function cls(t,s){if(!s)return "none";if(t===s)return "ok";if(t===0)return "miss";return "part";}
 var BRISTOL=["","Отдельные твёрдые комки, как орехи","Колбасовидный, но комковатый","Как колбаса, с трещинами на поверхности","Как колбаса или змейка, гладкий и мягкий","Мягкие комочки с чёткими краями","Рыхлые кусочки с неровными краями, кашицеобразный","Водянистый, без твёрдых частиц"];
@@ -349,6 +405,9 @@ function normalize(x){
   x.log=x.log||{};x.symptoms=x.symptoms||{};x.labs=x.labs||[];x.events=x.events||[];x.meds=x.meds||[];
   x.courseStart=x.courseStart||today();
   Object.keys(x.symptoms).forEach(function(k){var s=x.symptoms[k];if(s.type&&!s.bristol&&LEGACY[s.type])s.bristol=LEGACY[s.type];delete s.type;});
+  x.meds.forEach(function(m){m.pauses=m.pauses||[];
+    if(m.end!==undefined){if(m.end&&m.start&&!m.courseDays&&!m.permanent)m.courseDays=range(m.start,m.end).length;delete m.end;}});
+  bumpSched();
   return x;
 }
 function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show");},1800);}
@@ -425,18 +484,30 @@ function openMed(idx){
   $("mdTitle").textContent=idx==null?"Новый препарат":"Изменить: "+m.name;
   $("mdName").value=m.name||"";$("mdDose").value=m.dose||"";$("mdNote").value=m.note||"";
   $("mdSlots").innerHTML=m.slots.map(function(sl,i){return slotRow(sl,idx==null?null:i);}).join("");
+  $("mdStart").value=m.start||"";$("mdDays").value=m.courseDays||"";$("mdPerm").checked=!!m.permanent;$("mdDays").disabled=!!m.permanent;
+  $("mdPauses").innerHTML=(m.pauses||[]).map(pauseRow).join("");$("mdEarly").value=m.endedEarly||"";
   $("mdDelete").hidden=idx==null;$("mdErr").textContent="";$("medDlg").hidden=false;setTimeout(function(){$("mdName").focus();},30);
 }
+function pauseRow(p){return '<div class="pauserow"><input type="date" class="pf" value="'+esc(p.from||"")+'" title="С"><input type="date" class="pt" value="'+esc(p.to||"")+'" title="По (пусто — перерыв продолжается)"><input class="pr" placeholder="причина, напр. жидкий стул" value="'+esc(p.reason||"")+'"><button type="button" class="del pdel" title="Убрать перерыв">×</button></div>';}
 function closeMed(){$("medDlg").hidden=true;mdIdx=null;}
 function saveMed(){
   var name=$("mdName").value.trim();if(!name){$("mdErr").textContent="Укажите название";return;}
+  var perm=$("mdPerm").checked,days=$("mdDays").value.trim(),start=$("mdStart").value||null,early=$("mdEarly").value||null;
+  if(!perm&&days&&!(+days>=1&&+days===Math.floor(+days))){$("mdErr").textContent="Длительность — целое число дней";return;}
+  var pauses=[],perr="";
+  [].slice.call($("mdPauses").querySelectorAll(".pauserow")).forEach(function(r){var f=r.querySelector(".pf").value,to=r.querySelector(".pt").value,rs=r.querySelector(".pr").value.trim();
+    if(!f&&!to&&!rs)return;if(!f){perr="У перерыва нужна дата начала";return;}if(to&&to<f){perr="Конец перерыва раньше начала";return;}if(start&&f<start){perr="Перерыв начинается раньше начала курса";return;}
+    pauses.push({from:f,to:to||null,reason:rs});});
+  if(perr){$("mdErr").textContent=perr;return;}
+  if(early&&start&&early<start){$("mdErr").textContent="Досрочное завершение раньше начала курса";return;}
+  pauses.sort(function(a,b){return a.from<b.from?-1:1;});
   var rows=[].slice.call($("mdSlots").querySelectorAll(".slotrow"));
   var slots=[],map={};
   if(!rows.length){slots.push({g:"any",n:$("mdDose").value.trim(),note:""});map["0"]=0;}
   rows.forEach(function(r,ni){var o=r.getAttribute("data-orig");if(o!=="")map[o]=ni;slots.push({g:r.querySelector(".sg").value,n:r.querySelector(".sa").value.trim(),note:r.querySelector(".sn").value.trim()});});
   if(mdIdx==null){
     var id="m"+Date.now().toString(36);
-    D.meds.push({id:id,name:name,dose:$("mdDose").value.trim(),slots:slots,start:null,end:null,note:$("mdNote").value.trim()});
+    D.meds.push({id:id,name:name,dose:$("mdDose").value.trim(),slots:slots,start:start,courseDays:perm||!days?null:+days,permanent:perm||undefined,pauses:pauses,endedEarly:early,note:$("mdNote").value.trim()});
   }else{
     var m=D.meds[mdIdx];
     // keep ticks attached to the same intake after slots are reordered or removed
@@ -444,6 +515,7 @@ function saveMed(){
       Object.keys(L).forEach(function(k){var pos=k.lastIndexOf(":");if(k.slice(0,pos)!==m.id)return;var oi=k.slice(pos+1);if(map[oi]!=null&&L[k])moved[m.id+":"+map[oi]]=true;delete L[k];});
       Object.keys(moved).forEach(function(k){L[k]=true;});if(!Object.keys(L).length)delete D.log[day];});
     m.name=name;m.dose=$("mdDose").value.trim();m.note=$("mdNote").value.trim();m.slots=slots;
+    m.start=start;m.permanent=perm||undefined;m.courseDays=perm||!days?null:+days;m.pauses=pauses;m.endedEarly=early;
   }
   closeMed();changed(true);toast("Препарат сохранён");
 }
@@ -455,7 +527,7 @@ function deleteMed(){
 }
 
 /* ---------- render ---------- */
-function render(){
+function render(){bumpSched();
   $("title").textContent=D.title||"Дневник приёма препаратов";
   var days=range(D.courseStart,through());
   $("period").textContent="Курс с "+fmtY(D.courseStart)+" · данные по "+fmtY(through())+" · "+plural(days.length,["день","дня","дней"]);
@@ -492,7 +564,9 @@ function renderMatrix(days){
     if(pend)firstPending=false;
     days.forEach(function(d){
       if(pend||(m.start&&d<m.start)){h+='<td data-day="'+d+'" class="wait'+(d===selDay?" sel":"")+'" title="'+esc(m.name+", "+fmt(d)+": ещё не начат")+'"></td>';return;}
-      if(!activeOn(m,d)){h+='<td data-day="'+d+'" class="none'+(d===selDay?" sel":"")+'" title="'+esc(m.name+", "+fmt(d)+": отменён")+'"></td>';return;}
+      var ds=dayStatus(m,d);
+      if(ds==="pause"){var pp=inPause(m,d);h+='<td data-day="'+d+'" class="pause'+(d===selDay?" sel":"")+'" title="'+esc(m.name+", "+fmt(d)+": перерыв"+(pp&&pp.reason?" ("+pp.reason+")":""))+'"></td>';return;}
+      if(ds!=="active"){h+='<td data-day="'+d+'" class="none'+(d===selDay?" sel":"")+'" title="'+esc(m.name+", "+fmt(d)+": курс завершён")+'"></td>';return;}
       var t=0;m.slots.forEach(function(_,i){if(taken(d,m,i))t++;});
       var c=cls(t,m.slots.length);
       h+='<td data-day="'+d+'" class="'+c+(d===selDay?" sel":"")+'" title="'+esc(m.name+", "+fmt(d)+": "+t+" из "+m.slots.length)+'"></td>';
@@ -534,9 +608,11 @@ function renderDay(){
     });
     h+='</div>';
   });
+  var paused=D.meds.filter(function(m){return dayStatus(m,d)==="pause";});
+  var pausedHtml=paused.length?'<div class="small muted" style="margin-top:8px">На перерыве: '+paused.map(function(m){var pp=inPause(m,d);return esc(m.name)+(pp&&pp.reason?" ("+esc(pp.reason)+")":"");}).join(", ")+'</div>':'';
   if(!h)h='<div class="empty">'+(EDIT||!st.s?'В этот день препараты не назначены.':'За этот день отметок о приёме нет.')+'</div>';
   else if(EDIT)h='<div class="tools" style="margin-bottom:10px"><button id="allDay">Отметить всё за день</button><button id="noneDay">Снять все отметки</button></div>'+h;
-  $("dayDoses").innerHTML=h;
+  $("dayDoses").innerHTML=h+pausedHtml;
 
   var s=D.symptoms[d]||{};
   var sh='<div class="grp"><h3>Самочувствие</h3></div>';
@@ -560,19 +636,15 @@ function renderDay(){
 
 function renderMeds(){
   var meds=D.meds.filter(started);
-  var h='<thead><tr><th>Препарат</th><th class="hide-m">Схема</th><th>Период</th><th>Принято</th>'+(EDIT?'':'<th class="hide-m">Статус</th>')+'</tr></thead><tbody>';
+  var h='<thead><tr><th>Препарат</th><th class="hide-m">Схема</th><th>Период</th><th>Принято приёмов</th>'+(EDIT?'':'<th class="hide-m">Статус</th>')+'</tr></thead><tbody>';
   meds.forEach(function(m,idx){
     var st=medStats(m),p=pct(st.t,st.s);
     var sched=m.slots.map(function(sl){return esc(GL[sl.g]||sl.g)+": "+esc(sl.n||"");}).join("<br>");
-    var period=m.start?(m.permanent?"с "+fmt(m.start)+" · постоянно":fmt(m.start)+" – "+(m.end?fmt(m.end):"по н.в.")):"не начат";
-    var status=!started(m)?'<span class="pill">не начат</span>':(m.end&&m.end<through()?'<span class="pill off">отменён</span>':'<span class="pill on">'+(m.permanent?'постоянно':'принимается')+'</span>');
+    var pi=periodInfo(m),ms=medStatus(m);
+    var status='<span class="pill '+ms[0]+'">'+ms[1]+'</span>';
     h+='<tr><td><b>'+esc(m.name)+'</b><div class="small muted">'+esc(m.dose)+'</div>'+(m.note?'<div class="small muted">'+esc(m.note)+'</div>':'')+(EDIT?'<button class="medit" data-medit="'+D.meds.indexOf(m)+'">Изменить</button>':'')+'</td>'+
       '<td class="small hide-m">'+sched+'</td>';
-    if(EDIT){
-      h+=dateCell(D.meds.indexOf(m),m);
-    }else{
-      h+='<td class="small">'+esc(period)+(st.days?'<div class="muted">'+plural(st.days,["день","дня","дней"])+'</div>':'')+'</td>';
-    }
+    h+='<td class="small">'+esc(pi.main)+pi.lines.map(function(l){return '<div class="muted">'+esc(l)+'</div>';}).join("")+(EDIT?'<div style="margin-top:4px">'+status+'</div>':'')+'</td>';
     h+='<td style="min-width:120px">'+(st.s?('<b>'+p+'%</b> <span class="small muted">'+st.t+' из '+st.s+'</span><div class="bar"><i style="width:'+p+'%"></i></div>'):'<span class="muted small">—</span>')+'</td>';
     if(!EDIT)h+='<td class="hide-m">'+status+'</td>';
     h+='</tr>';
@@ -580,13 +652,10 @@ function renderMeds(){
   h+='</tbody>';
   $("medTable").innerHTML=h;
   var pend=D.meds.filter(function(m){return !started(m);});
-  if(EDIT){$("pending").innerHTML='<details'+(pend.length?'':' hidden')+'><summary class="small" style="cursor:pointer">Ещё не начатые препараты ('+pend.length+') — укажите дату начала, когда начнёте</summary><table class="tb" style="margin-top:8px"><tbody>'+pend.map(function(m){return '<tr><td><b>'+esc(m.name)+'</b><div class="small muted">'+esc(m.dose)+'</div><button class="medit" data-medit="'+D.meds.indexOf(m)+'">Изменить</button></td><td class="small">'+m.slots.map(function(sl){return esc(GL[sl.g]||sl.g)+": "+esc(sl.n||"");}).join("<br>")+'</td>'+dateCell(D.meds.indexOf(m),m)+'</tr>';}).join("")+'</tbody></table></details><p class="small muted" style="margin:10px 0 0">Дата «с» — первый день приёма, «по» — последний (при отмене).</p><button id="medAdd" style="margin-top:10px">+ Добавить препарат</button>';return;}
+  if(EDIT){$("pending").innerHTML='<details'+(pend.length?'':' hidden')+'><summary class="small" style="cursor:pointer">Ещё не начатые препараты ('+pend.length+') — когда начнёте, укажите дату начала в «Изменить»</summary><table class="tb" style="margin-top:8px"><tbody>'+pend.map(function(m){return '<tr><td><b>'+esc(m.name)+'</b><div class="small muted">'+esc(m.dose)+'</div><button class="medit" data-medit="'+D.meds.indexOf(m)+'">Изменить</button></td><td class="small">'+m.slots.map(function(sl){return esc(GL[sl.g]||sl.g)+": "+esc(sl.n||"");}).join("<br>")+'</td></tr>';}).join("")+'</tbody></table></details><p class="small muted" style="margin:10px 0 0">Начало, длительность курса и перерывы задаются кнопкой «Изменить».</p><button id="medAdd" style="margin-top:10px">+ Добавить препарат</button>';return;}
   $("pending").innerHTML=(!EDIT&&pend.length)?'<div class="small muted" style="margin-bottom:6px">Назначены, но ещё не начаты:</div><div class="chips">'+pend.map(function(m){return '<span class="chip">'+esc(m.name+" "+m.dose)+'</span>';}).join("")+'</div>':(EDIT?'<p class="small muted" style="margin:0">Чтобы начать препарат, укажите дату «с». Чтобы отметить отмену — дату «по» (последний день приёма).</p>':"");
 }
 
-function dateCell(idx,m){return '<td class="small" style="white-space:nowrap"><label>с <input type="date" data-mstart="'+idx+'" value="'+esc(m.start||"")+'"></label><br>'+
-  (m.permanent?'':'<label style="display:inline-block;margin-top:4px">по <input type="date" data-mend="'+idx+'" value="'+esc(m.end||"")+'"></label><br>')+
-  '<label style="display:inline-flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer"><input type="checkbox" data-mperm="'+idx+'"'+(m.permanent?" checked":"")+'> постоянный приём</label></td>';}
 function renderSym(days){
   var W=Math.max(days.length*34,300),H=150,pad=22,bw=Math.min(22,(W-pad)/Math.max(days.length,1)-8);
   var max=4;days.forEach(function(d){var s=D.symptoms[d];if(s&&+s.stool>max)max=+s.stool;});
@@ -629,7 +698,7 @@ function renderEvents(){
 
 /* ---------- events ---------- */
 function setDay(d){if(d<D.courseStart)d=D.courseStart;if(d>through())d=through();selDay=d;renderMatrix(range(D.courseStart,through()));renderDay();}
-function changed(full){save();if(full)render();else{var days=range(D.courseStart,through());renderKpis(days);renderMatrix(days);renderMeds();renderSym(days);$("dayStat").textContent=(function(){var st=dayStats(selDay);return st.s?("принято "+st.t+" из "+st.s):"";})();}}
+function changed(full){bumpSched();save();if(full)render();else{var days=range(D.courseStart,through());renderKpis(days);renderMatrix(days);renderMeds();renderSym(days);$("dayStat").textContent=(function(){var st=dayStats(selDay);return st.s?("принято "+st.t+" из "+st.s):"";})();}}
 
 document.addEventListener("click",function(e){
   var t=e.target;
@@ -655,6 +724,9 @@ document.addEventListener("click",function(e){
   else if(t.id==="ghSave")ghPush(false);
   else if(t.getAttribute&&t.getAttribute("data-medit")!=null)openMed(+t.getAttribute("data-medit"));
   else if(t.id==="medAdd")openMed(null);
+  else if(t.id==="mdAddPause"){$("mdPauses").insertAdjacentHTML("beforeend",pauseRow({from:today(),to:null,reason:""}));}
+  else if(t.classList&&t.classList.contains("pdel")){t.closest(".pauserow").remove();}
+  else if(t.id==="mdPerm"){$("mdDays").disabled=t.checked;}
   else if(t.id==="mdAddSlot"){$("mdSlots").insertAdjacentHTML("beforeend",slotRow({g:"d1",n:"",note:""},null));}
   else if(t.classList&&t.classList.contains("sdel")){t.closest(".slotrow").remove();}
   else if(t.id==="mdSave")saveMed();
@@ -671,9 +743,6 @@ document.addEventListener("change",function(e){
     var s=D.symptoms[selDay]||{};
     s.stool=$("symStool").value===""?null:+$("symStool").value;s.bristol=$("symType").value===""?null:+$("symType").value;delete s.type;s.feel=$("symFeel").value===""?null:+$("symFeel").value;s.note=$("symNote").value.trim();s.thin=$("symThin").checked||undefined;
     if(s.stool==null&&!s.bristol&&!s.thin&&!s.feel&&!s.note)delete D.symptoms[selDay];else D.symptoms[selDay]=s;changed(false);return;}
-  if(t.hasAttribute("data-mstart")){D.meds[+t.getAttribute("data-mstart")].start=t.value||null;changed(true);return;}
-  if(t.hasAttribute("data-mperm")){var pm=D.meds[+t.getAttribute("data-mperm")];pm.permanent=t.checked||undefined;if(t.checked)pm.end=null;changed(true);return;}
-  if(t.hasAttribute("data-mend")){D.meds[+t.getAttribute("data-mend")].end=t.value||null;changed(true);return;}
   if(t.id==="importFile"&&t.files[0]){var r=new FileReader();r.onload=function(){var j;try{j=JSON.parse(r.result);}catch(err){toast("Не удалось прочитать файл");return;}
       if(j&&j.enc){var pw=CFG&&CFG.viewPw;if(!pw){toast("Не удалось расшифровать файл");return;}
         decryptData(j,pw).then(function(o){D=normalize(o);save();selDay=through();render();toast("Данные импортированы");},function(){toast("Пароль не подходит к этому файлу");});return;}
