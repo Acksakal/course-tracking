@@ -520,6 +520,9 @@ function saveMed(){
     if(seen[f]){derr="Два изменения дозы в один день";return;}seen[f]=1;doses.push({from:f,dose:dv,n:n});});
   if(derr){$("mdErr").textContent=derr;return;}
   doses.sort(function(a,b){return a.from<b.from?-1:1;});
+  if(doses.length){var ce=computeSched({start:start,courseDays:perm||!days?null:+days,permanent:perm,pauses:pauses,endedEarly:early}).end,byEarly=early&&(!ce||early<=ce);if(byEarly)ce=early;
+    var late=doses[doses.length-1].from;
+    if(ce&&late>ce){$("mdErr").textContent="Курс заканчивается "+fmtY(ce)+", а новая доза начинается "+fmtY(late)+". "+(byEarly?"Очистите поле «Курс завершён досрочно».":"Увеличьте длительность (для 30 + 30 дней это 60) или отметьте «постоянный приём».");return;}}
   var rows=[].slice.call($("mdSlots").querySelectorAll(".slotrow"));
   var slots=[],map={};
   if(!rows.length){slots.push({g:"any",n:$("mdDose").value.trim(),note:""});map["0"]=0;}
