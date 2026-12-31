@@ -93,8 +93,6 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--none);color:var(--muted);white-space:nowrap}
 .pill.on{background:var(--ok-bg);color:#3c6b53}
 .pill.off{background:var(--part-bg);color:#8a6420}
-.pill.hi,.pill.lo{background:var(--miss-bg);color:#8f4343}
-.pill.norm{background:var(--ok-bg);color:#3c6b53}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:13px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:#fbfaf8}
 /* chart */
@@ -105,8 +103,6 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .tl li:last-child{border-bottom:0}
 .tl .d{color:var(--muted);font-size:13px;padding-top:1px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.addf{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
-.addf input{width:auto}
 .del{border:0;background:transparent;color:var(--muted);padding:0 6px;font-size:16px;line-height:1}
 .del:hover{color:var(--miss);background:transparent}
 footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
@@ -241,20 +237,6 @@ body.loading .loader{display:flex}
     <div id="symNotes" style="margin-top:10px"></div>
   </section>
 
-  <section>
-    <h2>Анализы</h2>
-    <p class="hint">Значения с референсными интервалами лаборатории.</p>
-    <div style="overflow-x:auto"><table class="tb" id="labTable"></table></div>
-    <div id="labAdd"></div>
-  </section>
-
-  <section>
-    <h2>История изменений</h2>
-    <p class="hint">Начало и отмена препаратов, обращения к врачу, важные события.</p>
-    <ul class="tl" id="events"></ul>
-    <div id="evAdd"></div>
-  </section>
-
   <section class="noprint" id="ghSec" hidden>
     <h2>Сохранение на GitHub</h2>
     <p class="hint">Кнопка шифрует данные паролем просмотра и записывает <code>data.json</code> прямо в репозиторий. Сайт для врача обновится в течение ~10 минут.</p>
@@ -345,7 +327,6 @@ function fmtY(s){return fmt(s)+"."+pd(s).getUTCFullYear();}
 var WD=["вс","пн","вт","ср","чт","пт","сб"];
 function wd(s){return WD[pd(s).getUTCDay()];}
 function fmtL(s){return pd(s).toLocaleDateString("ru-RU",{day:"numeric",month:"long",timeZone:"UTC"})+", "+wd(s);}
-function num(v){return String(v).replace(".",",");}
 function pct(a,b){return b?Math.round(a/b*100):null;}
 function plural(n,f){var m10=n%10,m100=n%100;return n+" "+(m10===1&&m100!==11?f[0]:(m10>=2&&m10<=4&&(m100<10||m100>=20)?f[1]:f[2]));}
 
@@ -536,7 +517,7 @@ function render(){bumpSched();
   if(EDIT&&CFG)$("ghInfo").textContent="Репозиторий: "+CFG.owner+"/"+CFG.repo+" · настройки и пароли задаются только через setup.html.";
   $("updated").textContent="Обновлено: "+fmtY(D.updatedThrough||through());
   $("modeLink").hidden=!EDIT;
-  renderKpis(days);renderMatrix(days);renderDay();renderMeds();renderSym(days);renderLabs();renderEvents();
+  renderKpis(days);renderMatrix(days);renderDay();renderMeds();renderSym(days);
 }
 
 function renderKpis(days){
@@ -678,27 +659,6 @@ function renderSym(days){
   $("symNotes").innerHTML=notes.length?'<ul class="tl">'+notes.map(function(d){return '<li><span class="d">'+fmt(d)+', '+wd(d)+'</span><span>'+esc(D.symptoms[d].note)+'</span><span></span></li>';}).join("")+'</ul>':"";
 }
 
-function labStatus(l){if(l.lo!=null&&l.lo!==""&&+l.value<+l.lo)return ["lo","ниже нормы"];if(l.hi!=null&&l.hi!==""&&+l.value>+l.hi)return ["hi","выше нормы"];if((l.lo!=null&&l.lo!=="")||(l.hi!=null&&l.hi!==""))return ["norm","в норме"];return ["",""];}
-function renderLabs(){
-  var labs=D.labs.map(function(l,i){return [l,i];}).sort(function(a,b){return a[0].name.localeCompare(b[0].name,"ru")||(a[0].date<b[0].date?-1:1);});
-  var h='<thead><tr><th>Показатель</th><th>Значение</th><th>Норма</th><th>Дата</th><th>Статус</th>'+(EDIT?'<th></th>':'')+'</tr></thead><tbody>';
-  if(!labs.length)h+='<tr><td colspan="6" class="muted">Анализов пока нет.</td></tr>';
-  var prev=null;
-  labs.forEach(function(x){var l=x[0],st=labStatus(l);
-    var norm=(l.lo!=null&&l.lo!==""?num(l.lo):"")+((l.lo!=null&&l.lo!=="")||(l.hi!=null&&l.hi!=="")?" – ":"")+(l.hi!=null&&l.hi!==""?num(l.hi):"");
-    h+='<tr><td>'+(l.name===prev?'<span class="muted">↳</span>':'<b>'+esc(l.name)+'</b>')+'</td><td><b>'+esc(num(l.value))+'</b> <span class="small muted">'+esc(l.unit||"")+'</span></td><td class="small">'+esc(norm)+'</td><td class="small">'+esc(l.date?fmtY(l.date):"")+'</td><td>'+(st[0]?'<span class="pill '+st[0]+'">'+st[1]+'</span>':'')+'</td>'+(EDIT?'<td><button class="del" data-dellab="'+x[1]+'" title="Удалить">×</button></td>':'')+'</tr>';
-    prev=l.name;});
-  h+='</tbody>';
-  $("labTable").innerHTML=h;
-  $("labAdd").innerHTML=EDIT?'<div class="addf"><label class="field">Показатель<input id="lN" placeholder="ТТГ" size="10"></label><label class="field">Значение<input id="lV" placeholder="2,1" size="5"></label><label class="field">Ед.<input id="lU" placeholder="мкМЕ/мл" size="7"></label><label class="field">Норма от<input id="lLo" size="4"></label><label class="field">до<input id="lHi" size="4"></label><label class="field">Дата<input type="date" id="lD" value="'+today()+'"></label><button class="primary" id="lAdd">Добавить</button></div>':"";
-}
-
-function renderEvents(){
-  var ev=D.events.map(function(e,i){return [e,i];}).sort(function(a,b){return a[0].date<b[0].date?-1:a[0].date>b[0].date?1:a[1]-b[1];});
-  $("events").innerHTML=ev.length?ev.map(function(x){return '<li><span class="d">'+esc(fmtY(x[0].date))+'</span><span>'+esc(x[0].text)+'</span><span>'+(EDIT?'<button class="del" data-delev="'+x[1]+'" title="Удалить">×</button>':'')+'</span></li>';}).join(""):'<li><span class="muted">Событий пока нет.</span></li>';
-  $("evAdd").innerHTML=EDIT?'<div class="addf"><label class="field">Дата<input type="date" id="eD" value="'+today()+'"></label><label class="field" style="flex:1;min-width:220px">Событие<input id="eT" placeholder="Например: возобновлён витамин D3" style="width:100%"></label><button class="primary" id="eAdd">Добавить</button></div>':"";
-}
-
 /* ---------- events ---------- */
 function setDay(d,reveal){if(d<D.courseStart)d=D.courseStart;if(d>through())d=through();selDay=d;renderMatrix(range(D.courseStart,through()));renderDay();if(reveal)revealDay(d);}
 function centerDay(d){var mx=$("matrix"),th=mx.querySelector('thead th[data-day="'+d+'"]'),nm=mx.querySelector("th.nm");if(!th)return;
@@ -724,12 +684,6 @@ document.addEventListener("click",function(e){
   else if(t.id==="logout"){e.preventDefault();clearPw(OWNER_PW);location.reload();}
   else if(!EDIT)return;
   else if(t.id==="allDay"||t.id==="noneDay"){var on=t.id==="allDay";D.log[selDay]=D.log[selDay]||{};D.meds.forEach(function(m){if(!activeOn(m,selDay))return;m.slots.forEach(function(_,i){if(on)D.log[selDay][m.id+":"+i]=true;else delete D.log[selDay][m.id+":"+i];});});renderDay();changed(false);}
-  else if(t.id==="lAdd"){var n=$("lN").value.trim(),v=$("lV").value.trim().replace(",",".");if(!n||v===""||isNaN(+v)){toast("Укажите показатель и число");return;}
-    var lo=$("lLo").value.trim().replace(",","."),hi=$("lHi").value.trim().replace(",",".");
-    D.labs.push({name:n,value:+v,unit:$("lU").value.trim(),lo:lo===""?null:+lo,hi:hi===""?null:+hi,date:$("lD").value||today()});changed(true);toast("Анализ добавлен");}
-  else if(t.getAttribute&&t.getAttribute("data-dellab")!=null){D.labs.splice(+t.getAttribute("data-dellab"),1);changed(true);}
-  else if(t.id==="eAdd"){var tx=$("eT").value.trim();if(!tx){toast("Опишите событие");return;}D.events.push({date:$("eD").value||today(),text:tx});changed(true);toast("Событие добавлено");}
-  else if(t.getAttribute&&t.getAttribute("data-delev")!=null){D.events.splice(+t.getAttribute("data-delev"),1);changed(true);}
   else if(t.id==="exportBtn"){save();var b=new Blob([JSON.stringify(D,null,2)],{type:"application/json"});var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="backup-"+today()+".json";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);toast("Резервная копия скачана");}
   else if(t.id==="resetBtn"){if(t.dataset.armed){delete t.dataset.armed;t.textContent="Загрузить версию с GitHub";loadRemoteIntoEdit();}else{t.dataset.armed="1";t.textContent="Нажмите ещё раз: локальные отметки заменятся";setTimeout(function(){if(t.dataset.armed){delete t.dataset.armed;t.textContent="Загрузить версию с GitHub";}},3500);}}
   else if(t.id==="printBtn")window.print();
