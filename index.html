@@ -144,6 +144,11 @@ body.loading .loader{display:flex}
 .slotrow select,.slotrow input{width:100%;min-width:0}
 .mx td.dchg::after,.lgd::after{content:"";display:block;width:8px;height:8px;margin:auto;background:#fff;border-radius:50%}
 .lgd{display:inline-flex!important;align-items:center}.lgd::after{width:6px;height:6px}.legend [hidden]{display:none}
+.stoolbox{margin-bottom:14px}
+.visit{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}
+.visit select{width:100%;min-width:0}.visit label{display:flex;gap:6px;align-items:center;margin-top:7px;color:var(--muted);cursor:pointer}
+.visit label input{width:16px;height:16px;flex:0 0 16px;accent-color:var(--ok)}
+.vh{display:flex;justify-content:space-between;align-items:center}.visit .vh{margin-bottom:4px}.vh b{font-weight:550;font-size:13px}
 .stages{margin-top:6px;padding-left:8px;border-left:2px solid var(--line);font-size:13px;color:var(--muted)}
 .stages b{font-weight:550}.stages .cur b{color:var(--ink)}
 .doserow{display:grid;grid-template-columns:1fr 1fr 1.4fr auto;gap:6px;margin-bottom:6px;align-items:center}
@@ -203,7 +208,7 @@ body.loading .loader{display:flex}
       <span><i class="sw s-none"></i>курс завершён</span>
       <span id="lgDose" hidden><i class="sw s-ok lgd"></i>изменена доза</span>
       <span><i class="sw" style="background:repeating-linear-gradient(45deg,#f1f0eb 0 3px,#e4e2db 3px 5px)"></i>ещё не начат</span>
-      <span>Стул: число раз за день; черта снизу — тонкий, мелкими фрагментами</span>
+      <span>Стул: число раз за день, цвет — тип каждого раза; черта снизу — тонкий, мелкими фрагментами</span>
       <span>Самочувствие: 1 <span class="fs"><i style="background:#eec3bf"></i><i style="background:#f6e0de"></i><i style="background:#f4edd9"></i><i style="background:#e1eee5"></i><i style="background:#c4ddcd"></i></span> 5 (плохо → отлично)</span>
     </div>
     <div class="mx" id="matrix"></div>
@@ -233,13 +238,13 @@ body.loading .loader{display:flex}
 
   <section>
     <h2>Самочувствие: стул</h2>
-    <p class="hint">Число раз за день; цвет — форма стула по Бристольской шкале (Bristol Stool Form Scale, типы 1–7).</p>
+    <p class="hint">Один блок — один раз, снизу вверх по порядку. Цвет и цифра — тип по Бристольской шкале (Bristol Stool Form Scale, 1–7).</p>
     <div class="legend">
       <span><i class="sw" style="background:#7d9cc0"></i>тип 1–2: запор</span>
       <span><i class="sw" style="background:var(--ok)"></i>тип 3–4: норма</span>
       <span><i class="sw" style="background:var(--part)"></i>тип 5: склонность к диарее</span>
       <span><i class="sw" style="background:var(--miss)"></i>тип 6–7: диарея</span>
-      <span><i class="sw" style="background:#2b2f2e;width:4px"></i>тонкий, мелкими фрагментами</span>
+      <span><i class="sw" style="background:#2b2f2e;height:3px"></i>тонкий, мелкими фрагментами</span>
     </div>
     <div class="chart" id="symChart"></div>
     <div id="symNotes" style="margin-top:10px"></div>
@@ -409,12 +414,23 @@ var FEEL=["","плохо","ниже среднего","нормально","хо
 var LEGACY={"норма":4,"кашицеобразный":6,"жидкий":7};
 function bgrp(b){b=+b;if(!b)return 0;if(b<=2)return 4;if(b<=4)return 1;if(b===5)return 2;return 3;}
 var BCOL={1:"#5b8a72",2:"#cf9a3a",3:"#c46f6f",4:"#7d9cc0"};
+var BPALE={0:"#efeee9",1:"#e2eee6",2:"#f6ebd3",3:"#f5e0df",4:"#e3eaf3"};
+/* each visit is its own record: s.stools=[{b:type 1-7|null,thin}], s.stool = their number (0 = none that day, null = not recorded) */
+function visits(s){return s&&s.stools||[];}
+function hasStool(s){return !!s&&s.stool!=null&&s.stool!=="";}
+function migrateStool(s){
+  if(!Array.isArray(s.stools)){var n=s.stool==null||s.stool===""?((s.bristol||s.thin)?1:null):+s.stool;s.stools=[];
+    for(var i=0;i<(n||0);i++){var v={b:s.bristol?+s.bristol:null};if(s.thin)v.thin=true;s.stools.push(v);}s.stool=n;}
+  delete s.bristol;delete s.thin;}
+function visitShort(v){return (v.b?"тип "+v.b:"тип не указан")+(v.thin?", тонкий, мелкими фрагментами":"");}
+function stoolTip(s){if(!hasStool(s))return "";if(!+s.stool)return "стула не было";var vs=visits(s);
+  return plural(vs.length,["раз","раза","раз"])+": "+vs.map(function(v,i){return (vs.length>1?(i+1)+") ":"")+visitShort(v);}).join("; ");}
 function btxt(b){return b?"тип "+b+" ("+BRISTOL[b].toLowerCase()+")":"";}
 
 function normalize(x){
   x.log=x.log||{};x.symptoms=x.symptoms||{};x.labs=x.labs||[];x.events=x.events||[];x.meds=x.meds||[];
   x.courseStart=x.courseStart||today();
-  Object.keys(x.symptoms).forEach(function(k){var s=x.symptoms[k];if(s.type&&!s.bristol&&LEGACY[s.type])s.bristol=LEGACY[s.type];delete s.type;});
+  Object.keys(x.symptoms).forEach(function(k){var s=x.symptoms[k];if(s.type&&!s.bristol&&LEGACY[s.type])s.bristol=LEGACY[s.type];delete s.type;migrateStool(s);});
   x.meds.forEach(function(m){m.pauses=m.pauses||[];
     if(m.end!==undefined){if(m.end&&m.start&&!m.courseDays&&!m.permanent)m.courseDays=range(m.start,m.end).length;delete m.end;}});
   bumpSched();
@@ -599,8 +615,9 @@ function renderMatrix(days){
     h+='</tr>';
   });
   h+='<tr class="sep"><th class="nm">Стул, раз</th>';
-  days.forEach(function(d){var s=D.symptoms[d];var n=s&&s.stool!=null&&s.stool!==""?s.stool:"";var t=s&&s.bristol?" t"+bgrp(s.bristol):"";
-    h+='<td data-day="'+d+'" class="st'+t+(s&&s.thin?" thin":"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(s?": "+(n!==""?plural(+n,["раз","раза","раз"]):"")+(s.bristol?", тип "+s.bristol:"")+(s.thin?", тонкий, мелкими фрагментами":""):""))+'">'+esc(n)+'</td>';});
+  days.forEach(function(d){var s=D.symptoms[d],vs=visits(s),n=hasStool(s)?s.stool:"";
+    var bg=vs.length?' style="background:linear-gradient(90deg,'+vs.map(function(v,k){var c=BPALE[bgrp(v.b)];return c+" "+(k/vs.length*100)+"% "+((k+1)/vs.length*100)+"%";}).join(",")+')"':"";
+    h+='<td data-day="'+d+'"'+bg+' class="st'+(vs.some(function(v){return v.thin;})?" thin":"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(hasStool(s)?" — стул, "+stoolTip(s):""))+'">'+esc(n)+'</td>';});
   h+='</tr><tr><th class="nm">Самочувствие</th>';
   days.forEach(function(d){var s=D.symptoms[d];var f=s&&s.feel?+s.feel:0;
     h+='<td data-day="'+d+'" class="st'+(f?" f"+f:"")+(d===selDay?" sel":"")+'" title="'+esc(fmt(d)+(f?": самочувствие "+f+" из 5 — "+FEEL[f]:""))+'">'+(f||"")+'</td>';});
@@ -643,16 +660,19 @@ function renderDay(){
   var s=D.symptoms[d]||{};
   var sh='<div class="grp"><h3>Самочувствие</h3></div>';
   if(EDIT){
-    sh+='<div><label class="field">Стул, раз за день<input type="number" min="0" max="20" id="symStool" value="'+esc(s.stool==null?"":s.stool)+'"></label>'+
-      '<label class="field">Тип по Бристольской шкале<select id="symType"><option value=""></option>'+[1,2,3,4,5,6,7].map(function(k){return '<option value="'+k+'"'+(+s.bristol===k?" selected":"")+'>'+k+' — '+BRISTOL[k]+'</option>';}).join("")+'</select></label>'+
-      '<label class="dose" style="padding:2px 0 10px;cursor:pointer"><input type="checkbox" id="symThin"'+(s.thin?" checked":"")+'><span><span class="nm" style="font-weight:500">Тонкий, мелкими фрагментами</span><br><span class="ds">короткие тонкие кусочки 2–3 см</span></span></label></div>'+
+    var vs=visits(s);
+    sh+='<div class="stoolbox"><div class="small muted" style="margin-bottom:6px">Стул — каждый раз отдельно'+(vs.length?" · всего "+plural(vs.length,["раз","раза","раз"]):"")+'</div>'+
+      vs.map(function(v,i){return '<div class="visit"><div class="vh"><b>'+(i+1)+'-й раз</b><button type="button" class="del" data-vdel="'+i+'" title="Убрать" aria-label="Убрать '+(i+1)+'-й раз">×</button></div>'+
+        '<select data-vtype="'+i+'" aria-label="Тип по Бристольской шкале, '+(i+1)+'-й раз"><option value="">тип по Бристольской шкале</option>'+[1,2,3,4,5,6,7].map(function(k){return '<option value="'+k+'"'+(+v.b===k?" selected":"")+'>'+k+' — '+BRISTOL[k]+'</option>';}).join("")+'</select>'+
+        '<label class="small" title="короткие тонкие кусочки 2–3 см"><input type="checkbox" data-vthin="'+i+'"'+(v.thin?" checked":"")+'> тонкий, мелкими фрагментами</label></div>';}).join("")+
+      (hasStool(s)&&!vs.length?'<div class="visit vh"><span>Стула не было</span><button type="button" class="del" id="stClear" title="Убрать запись" aria-label="Убрать запись">×</button></div>':"")+
+      '<div class="tools"><button type="button" id="stAdd">+ Добавить раз</button>'+(hasStool(s)?"":'<button type="button" id="stNone">Стула не было</button>')+'</div></div>'+
       '<label class="field">Самочувствие<select id="symFeel"><option value=""></option>'+["1 — плохо","2 — ниже среднего","3 — нормально","4 — хорошо","5 — отлично"].map(function(k,i){return '<option value="'+(i+1)+'"'+(String(s.feel)===String(i+1)?" selected":"")+'>'+k+'</option>';}).join("")+'</select></label>'+
       '<label class="field">Заметка<textarea id="symNote" placeholder="Например: тяжесть в животе после обеда">'+esc(s.note||"")+'</textarea></label>';
   }else{
     var parts=[];
-    var thin=s.thin?", тонкий, мелкими фрагментами (2–3 см)":"";
-    if(s.stool!=null&&s.stool!=="")parts.push("Стул: "+plural(+s.stool,["раз","раза","раз"])+(s.bristol?", "+btxt(s.bristol):"")+thin);
-    else if(s.bristol||s.thin)parts.push("Стул: "+(s.bristol?btxt(s.bristol):"")+(s.bristol?thin:thin.slice(2)));
+    if(hasStool(s)){var vs=visits(s);parts.push(vs.length?"Стул: "+plural(vs.length,["раз","раза","раз"]):"Стула не было");
+      vs.forEach(function(v,i){parts.push((i+1)+") "+(btxt(v.b)||"тип не указан")+(v.thin?", тонкий, мелкими фрагментами (2–3 см)":""));});}
     if(s.feel)parts.push("Самочувствие: "+s.feel+" из 5");
     sh+=parts.length?'<div>'+parts.map(esc).join("<br>")+'</div>':'<div class="empty">Нет записей.</div>';
     if(s.note)sh+='<p style="margin:8px 0 0">'+esc(s.note)+'</p>';
@@ -689,19 +709,25 @@ function renderSym(days){
   for(var g=0;g<=max;g+=Math.max(1,Math.ceil(max/4))){var y=H-(g/max)*(H-10);svg+='<line x1="'+pad+'" x2="'+W+'" y1="'+y+'" y2="'+y+'" stroke="#eeede8"/><text x="'+(pad-6)+'" y="'+(y+4)+'" font-size="10" text-anchor="end" fill="#8a908d">'+g+'</text>';}
   days.forEach(function(d,i){
     var x=pad+8+i*((W-pad-8)/days.length);var s=D.symptoms[d];
-    if(s&&s.stool!==""&&s.stool!=null){var v=+s.stool;var h=(v/max)*(H-10);var c=BCOL[bgrp(s.bristol)]||"#9aa3a0";
-      svg+='<rect x="'+x+'" y="'+(H-h)+'" width="'+bw+'" height="'+Math.max(h,1)+'" rx="4" fill="'+c+'"><title>'+esc(fmt(d)+": "+plural(v,["раз","раза","раз"])+(s.bristol?", тип "+s.bristol:"")+(s.thin?", тонкий, мелкими фрагментами":""))+'</title></rect>'+(s.thin?'<rect x="'+(x+bw/2-1.5)+'" y="'+(H-h-9)+'" width="3" height="6" rx="1.5" fill="#2b2f2e"/>':'');}
+    if(hasStool(s)){var vs=visits(s),u=(H-10)/max,tip='<title>'+esc(fmtL(d)+": "+stoolTip(s))+'</title>';
+      if(!vs.length)svg+='<g>'+tip+'<text x="'+(x+bw/2)+'" y="'+(H-4)+'" font-size="11" text-anchor="middle" fill="#8a908d">0</text></g>';
+      vs.forEach(function(v,k){var y=H-(k+1)*u+1,hh=u-2,g=bgrp(v.b);
+        svg+='<g>'+tip+'<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+hh+'" rx="4" fill="'+(BCOL[g]||"#b4bab7")+'"/>'+
+          (v.thin?'<rect x="'+(x+3)+'" y="'+(y+hh-5)+'" width="'+(bw-6)+'" height="3" rx="1.5" fill="#2b2f2e"/>':'')+
+          '<text x="'+(x+bw/2)+'" y="'+(y+hh/2+(v.thin?2:4))+'" font-size="11" font-weight="600" text-anchor="middle" fill="'+(g===2||!g?"#2b2f2e":"#fff")+'">'+(v.b||"?")+'</text></g>';});}
     svg+='<text x="'+(x+bw/2)+'" y="'+(H+16)+'" font-size="10" text-anchor="middle" fill="#8a908d">'+fmt(d).slice(0,2)+'</text>';
     if(i===0||fmt(d).slice(0,2)==="01")svg+='<text x="'+(x+bw/2)+'" y="'+(H+29)+'" font-size="9" text-anchor="middle" fill="#a3a9a6">'+["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"][pd(d).getUTCMonth()]+'</text>';
   });
   svg+='</svg>';
-  var any=days.some(function(d){var s=D.symptoms[d];return s&&s.stool!==""&&s.stool!=null;});
+  var any=days.some(function(d){var s=D.symptoms[d];return hasStool(s);});
   $("symChart").innerHTML=any?svg:'<div class="empty">Записей о стуле пока нет'+(EDIT?' — заполняются в карточке дня выше.':'.')+'</div>';
   var notes=days.filter(function(d){return D.symptoms[d]&&D.symptoms[d].note;});
   $("symNotes").innerHTML=notes.length?'<ul class="tl">'+notes.map(function(d){return '<li><span class="d">'+fmt(d)+', '+wd(d)+'</span><span>'+esc(D.symptoms[d].note)+'</span><span></span></li>';}).join("")+'</ul>':"";
 }
 
 /* ---------- events ---------- */
+function putSym(s){if(!hasStool(s)&&!s.feel&&!s.note)delete D.symptoms[selDay];else D.symptoms[selDay]=s;}
+function setVisits(fn){var s=D.symptoms[selDay]||{};s.stools=visits(s);fn(s);putSym(s);renderDay();changed(false);}
 function setDay(d,reveal){if(d<D.courseStart)d=D.courseStart;if(d>through())d=through();selDay=d;renderMatrix(range(D.courseStart,through()));renderDay();if(reveal)revealDay(d);}
 function centerDay(d){var mx=$("matrix"),th=mx.querySelector('thead th[data-day="'+d+'"]'),nm=mx.querySelector("th.nm");if(!th)return;
   var nmW=nm?nm.offsetWidth:0,view=mx.clientWidth-nmW,target=th.offsetLeft+th.offsetWidth/2-nmW-view/2;
@@ -732,6 +758,10 @@ document.addEventListener("click",function(e){
   else if(t.id==="ghSave")ghPush(false);
   else if(t.getAttribute&&t.getAttribute("data-medit")!=null)openMed(+t.getAttribute("data-medit"));
   else if(t.id==="medAdd")openMed(null);
+  else if(t.id==="stAdd"){setVisits(function(s){s.stools.push({b:null});s.stool=s.stools.length;});var vt=$("daySym").querySelectorAll("[data-vtype]");vt[vt.length-1].focus();}
+  else if(t.id==="stNone")setVisits(function(s){s.stools=[];s.stool=0;});
+  else if(t.id==="stClear")setVisits(function(s){s.stools=[];s.stool=null;});
+  else if(t.getAttribute&&t.getAttribute("data-vdel")!=null)setVisits(function(s){s.stools.splice(+t.getAttribute("data-vdel"),1);s.stool=s.stools.length||null;});
   else if(t.id==="mdAddDose"){$("mdDoses").insertAdjacentHTML("beforeend",doseRow({from:today()}));$("mdDoses").lastElementChild.querySelector(".dd").focus();}
   else if(t.classList&&t.classList.contains("ddel")){t.closest(".doserow").remove();}
   else if(t.id==="mdAddPause"){$("mdPauses").insertAdjacentHTML("beforeend",pauseRow({from:today(),to:null,reason:""}));}
@@ -749,10 +779,13 @@ document.addEventListener("change",function(e){
   if(!EDIT)return;
   var k=t.getAttribute("data-dose");
   if(k){D.log[selDay]=D.log[selDay]||{};if(t.checked)D.log[selDay][k]=true;else delete D.log[selDay][k];if(!Object.keys(D.log[selDay]).length)delete D.log[selDay];changed(false);return;}
-  if(t.id==="symStool"||t.id==="symType"||t.id==="symFeel"||t.id==="symNote"||t.id==="symThin"){
+  if(t.hasAttribute("data-vtype")||t.hasAttribute("data-vthin")||t.id==="symFeel"||t.id==="symNote"){
     var s=D.symptoms[selDay]||{};
-    s.stool=$("symStool").value===""?null:+$("symStool").value;s.bristol=$("symType").value===""?null:+$("symType").value;delete s.type;s.feel=$("symFeel").value===""?null:+$("symFeel").value;s.note=$("symNote").value.trim();s.thin=$("symThin").checked||undefined;
-    if(s.stool==null&&!s.bristol&&!s.thin&&!s.feel&&!s.note)delete D.symptoms[selDay];else D.symptoms[selDay]=s;changed(false);return;}
+    if(t.hasAttribute("data-vtype"))s.stools[+t.getAttribute("data-vtype")].b=t.value===""?null:+t.value;
+    else if(t.hasAttribute("data-vthin")){var vv=s.stools[+t.getAttribute("data-vthin")];if(t.checked)vv.thin=true;else delete vv.thin;}
+    else if(t.id==="symFeel")s.feel=t.value===""?null:+t.value;
+    else s.note=t.value.trim();
+    putSym(s);changed(false);return;}
   if(t.id==="importFile"&&t.files[0]){var r=new FileReader();r.onload=function(){var j;try{j=JSON.parse(r.result);}catch(err){toast("Не удалось прочитать файл");return;}
       if(j&&j.enc){var pw=CFG&&CFG.viewPw;if(!pw){toast("Не удалось расшифровать файл");return;}
         decryptData(j,pw).then(function(o){D=normalize(o);save();selDay=through();render();toast("Данные импортированы");},function(){toast("Пароль не подходит к этому файлу");});return;}
